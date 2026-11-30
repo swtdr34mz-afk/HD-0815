@@ -10,6 +10,7 @@
 #include "PluginProcessor.h"
 #include "SectionZoom.h"
 #include "ui/Panel.h"
+#include "ui/Art.h"
 
 namespace hdui
 {
@@ -26,10 +27,22 @@ public:
     void mouseDown(const juce::MouseEvent &) override;
     void mouseMove(const juce::MouseEvent &) override { repaint(); }
     void mouseExit(const juce::MouseEvent &) override { repaint(); }
+    void mouseDrag(const juce::MouseEvent &) override;
+    void mouseUp(const juce::MouseEvent &) override;
+    void mouseDoubleClick(const juce::MouseEvent &) override;
     std::function<void(float)> onSize;           /* A- / A+ */
+    std::function<void(bool)> onLight;           /* the light changed (true: the panel made again) */
+    /* the light as it was left (the settings), set before the panel is drawn */
+    static void restoreLight();
 
 private:
-    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_SMALLER, B_BIGGER, NB };
+    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_SCENE, B_LAMP, B_WARM, B_HARD, B_HQ, B_SMALLER, B_BIGGER, NB };
+    int dragging = -1;
+    float dragStart = 0.0f;
+    juce::Point<float> lampPreview;
+    bool lampMoving = false;
+    void applyLight(const art::Light &l, bool render);
+    float knobValue(int b) const;
     juce::Rectangle<float> box(int b) const;
     void timerCallback() override;
     void kitMenu();

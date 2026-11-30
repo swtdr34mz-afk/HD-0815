@@ -71,6 +71,8 @@ set(HD0815_SOURCES
     src/PluginEditor.cpp
     src/ui/Panel.cpp
     src/ui/Render.cpp
+    src/ui/ArtRender.cpp
+    src/ui/Toggle.cpp
     dsp/Engine.cpp
     dsp/Fx.cpp
     dsp/Voices.cpp

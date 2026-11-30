@@ -13,7 +13,7 @@ const juce::Colour YELLOW(0xffd8d4cc), AMBER(0xffff4a2a);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 430}, {552, 90}, {1286, 46}, {1340, 46}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 400}, {520, 84}, {700, 104}, {812, 44}, {866, 32}, {960, 32}, {1060, 112}, {1286, 46}, {1340, 46}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -37,6 +37,43 @@ void Bar::paint(juce::Graphics &g)
     for (int b = 0; b < NB; ++b) {
         auto r = box(b);
         bool over = isMouseOver() && r.contains(mouse);
+        if (b == B_LAMP) {
+            /* the lamp's field: the panel seen from above, the lamp's dot (drag it), its shadow side */
+            const auto &L = art::light();
+            float u = lampMoving ? lampPreview.x : L.u, v = lampMoving ? lampPreview.y : L.v;
+            g.setColour(juce::Colour(0xff0d0e10));
+            g.fillRoundedRectangle(r, 4.0f);
+            g.setColour(juce::Colour(over ? 0xff5a5650 : 0xff34322e));
+            g.drawRoundedRectangle(r.reduced(0.5f), 4.0f, 1.0f);
+            auto c = r.getCentre();
+            const float R = r.getHeight() * 0.42f;
+            auto mini = juce::Rectangle<float>(R * 1.3f, R * 0.75f).withCentre(c);
+            g.setColour(juce::Colour(0x70000000));
+            g.fillRect(mini.translated(-u * 3.0f, -v * 3.0f));
+            g.setColour(juce::Colour(0xffcbc8c0));
+            g.fillRect(mini);
+            auto lp = c + juce::Point<float>(u * r.getWidth() * 0.42f, v * R);
+            juce::Colour lc = L.warm >= 0 ? juce::Colours::white.interpolatedWith(juce::Colour(0xffffb060), L.warm)
+                                          : juce::Colours::white.interpolatedWith(juce::Colour(0xff8cc4ff), -L.warm);
+            g.setGradientFill(juce::ColourGradient(lc.withAlpha(0.6f), lp.x, lp.y, lc.withAlpha(0.0f), lp.x + 9.0f, lp.y, true));
+            g.fillEllipse(lp.x - 9.0f, lp.y - 9.0f, 18.0f, 18.0f);
+            g.setColour(lc);
+            g.fillEllipse(lp.x - 2.6f, lp.y - 2.6f, 5.2f, 5.2f);
+            continue;
+        }
+        if (b == B_WARM || b == B_HARD) {
+            /* a small knob: COLOUR (warm left, cool right), SHADOW (soft left, hard right) */
+            auto c = r.getCentre();
+            const float R = r.getWidth() * 0.5f - 2.0f;
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff4a4845), c.x - R, c.y - R, juce::Colour(0xff17161a), c.x + R, c.y + R, false));
+            g.fillEllipse(r.reduced(2.0f));
+            g.setColour(juce::Colour(over ? 0xff8a847a : 0xff0a0a0b));
+            g.drawEllipse(r.reduced(2.0f), 1.2f);
+            const float a = (knobValue(b) * 2.0f - 1.0f) * 2.4f;
+            g.setColour(juce::Colour(0xffeae2d2));
+            g.drawLine(c.x + std::sin(a) * R * 0.25f, c.y - std::cos(a) * R * 0.25f, c.x + std::sin(a) * R * 0.85f, c.y - std::cos(a) * R * 0.85f, 2.0f);
+            continue;
+        }
         if (b == B_KIT) {
             /* the kit: an LED window; a click lists them all */
             g.setColour(juce::Colour(0xff0b0806));
@@ -61,16 +98,20 @@ void Bar::paint(juce::Graphics &g)
         g.setColour(juce::Colour(0xffeae2d2));
         g.setFont(font(17.0f, true));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
-                         : b == B_SAVE ? "SAVE" : b == B_SMALLER ? "A-" : "A+";
+                         : b == B_SAVE ? "SAVE" : b == B_SMALLER ? "A-" : b == B_BIGGER ? "A+"
+                         : b == B_SCENE ? juce::String(art::sceneName(art::light().scene)) + (art::light().custom ? " *" : "")
+                         : (art::isHQ() ? "GFX: HQ" : "GFX: SQ");
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
     g.setColour(YELLOW);
     g.setFont(font(15.0f, true));
-    g.drawText("KIT", juce::Rectangle<float>(660, 0, 50, (float)H), juce::Justification::centredLeft);
+    g.drawText("KIT", juce::Rectangle<float>(612, 0, 40, (float)H), juce::Justification::centredLeft);
+    g.drawText("LIGHT", juce::Rectangle<float>(648, 0, 50, (float)H), juce::Justification::centredLeft);
     g.drawText("SIZE", juce::Rectangle<float>(1210, 0, 66, (float)H), juce::Justification::centredRight);
     g.setColour(juce::Colour(0xff8f8676));
-    g.setFont(font(13.0f, false));
-    g.drawText("click a section's name to zoom in", juce::Rectangle<float>(760, 0, 400, (float)H), juce::Justification::centredLeft);
+    g.setFont(font(12.5f, true));
+    g.drawText("COLOUR", juce::Rectangle<float>(900, 0, 56, (float)H), juce::Justification::centredLeft);
+    g.drawText("SHADOW", juce::Rectangle<float>(994, 0, 60, (float)H), juce::Justification::centredLeft);
 }
 
 void Bar::kitMenu()
@@ -135,6 +176,27 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_NEXT: proc.setCurrentProgram((proc.getCurrentProgram() + 1) % n); break;
     case B_KIT: kitMenu(); break;
     case B_SAVE: saveDialog(); break;
+    case B_SCENE: {
+        auto l = art::scene((art::light().scene + 1) % art::NSCENES);
+        applyLight(l, true);
+        break;
+    }
+    case B_HQ: {
+        bool hq = !art::isHQ();
+        art::setHQ(hq);
+        Hd0815Processor::remember({{"hq", hq ? 1.0 : 0.0}});
+        if (onLight)
+            onLight(true);
+        break;
+    }
+    case B_LAMP:
+    case B_WARM:
+    case B_HARD:
+        dragging = b;
+        dragStart = knobValue(b);
+        if (b == B_LAMP)
+            mouseDrag(e);
+        break;
     case B_SMALLER: if (onSize) onSize(-0.1f); break;
     case B_BIGGER: if (onSize) onSize(0.1f); break;
     default: break;
@@ -142,10 +204,90 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     timerCallback();
     repaint();
 }
+float Bar::knobValue(int b) const
+{
+    const auto &L = art::light();
+    return b == B_HARD ? L.hard : 0.5f - 0.5f * L.warm;
+}
+
+void Bar::applyLight(const art::Light &l, bool render)
+{
+    art::setLight(l);
+    Hd0815Processor::remember({{"lightScene", (double)l.scene}, {"lampU", (double)l.u}, {"lampV", (double)l.v},
+                               {"lightWarm", (double)l.warm}, {"lightHard", (double)l.hard}, {"lightCustom", l.custom ? 1.0 : 0.0}});
+    if (onLight)
+        onLight(render);
+    repaint();
+}
+
+void Bar::restoreLight()
+{
+    art::setHQ(Hd0815Processor::setting("hq", 1.0) > 0.5);
+    auto l = art::scene((int)Hd0815Processor::setting("lightScene", 0));
+    l.u = (float)Hd0815Processor::setting("lampU", l.u);
+    l.v = (float)Hd0815Processor::setting("lampV", l.v);
+    l.warm = (float)Hd0815Processor::setting("lightWarm", l.warm);
+    l.hard = (float)Hd0815Processor::setting("lightHard", l.hard);
+    l.custom = Hd0815Processor::setting("lightCustom", 0.0) > 0.5;
+    art::setLight(l);
+}
+
+void Bar::mouseDrag(const juce::MouseEvent &e)
+{
+    if (dragging == B_LAMP) {
+        /* the lamp: anywhere over the panel (shown here at once, the panel made again when let go) */
+        auto r = box(B_LAMP);
+        lampPreview = {juce::jlimit(-1.0f, 1.0f, (e.position.x - r.getCentreX()) / (r.getWidth() * 0.42f)),
+                       juce::jlimit(-1.0f, 1.0f, (e.position.y - r.getCentreY()) / (r.getHeight() * 0.42f))};
+        lampMoving = true;
+        repaint();
+    } else if (dragging == B_WARM || dragging == B_HARD) {
+        float v = juce::jlimit(0.0f, 1.0f, dragStart - (float)e.getDistanceFromDragStartY() / 120.0f + (float)e.getDistanceFromDragStartX() / 120.0f);
+        auto l = art::light();
+        if (dragging == B_HARD)
+            l.hard = v;
+        else
+            l.warm = 1.0f - 2.0f * v;
+        l.custom = true;
+        /* (the colour at once; the shadow's hardness when let go: it is rendered) */
+        if (dragging == B_WARM)
+            applyLight(l, false);
+        else {
+            art::setLight(l);
+            repaint();
+        }
+    }
+}
+
+void Bar::mouseUp(const juce::MouseEvent &)
+{
+    if (dragging == B_LAMP && lampMoving) {
+        lampMoving = false;
+        auto l = art::light();
+        l.u = lampPreview.x;
+        l.v = lampPreview.y;
+        l.custom = true;
+        applyLight(l, true);
+    } else if (dragging == B_HARD)
+        applyLight(art::light(), true);
+    dragging = -1;
+}
+
+void Bar::mouseDoubleClick(const juce::MouseEvent &e)
+{
+    /* a double click on the light's controls: back to the scene's own */
+    for (int b : {(int)B_LAMP, (int)B_WARM, (int)B_HARD})
+        if (box(b).contains(e.position)) {
+            dragging = -1;
+            lampMoving = false;
+            applyLight(art::scene(art::light().scene), true);
+        }
+}
 } // namespace hdui
 
-Hd0815Editor::Hd0815Editor(Hd0815Processor &p) : AudioProcessorEditor(p), proc(p), panel(p)
+Hd0815Editor::Hd0815Editor(Hd0815Processor &p) : AudioProcessorEditor(p), proc(p), panel((hdui::Bar::restoreLight(), p))
 {
+    bar.onLight = [this](bool render) { panel.lightChanged(render); };
     addAndMakeVisible(bar);
     addAndMakeVisible(holder);
     holder.addAndMakeVisible(panel);

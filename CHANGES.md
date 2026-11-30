@@ -11,5 +11,8 @@ The first version. A 4-voice drum and drone synthesizer in the spirit of the Eri
 - BBD delay (time, feedback, sync), LFO (7 waves, free or synced, one destination per voice), bus compressor with GR LED
 - The sequencer: 4 x 16 steps, ratchets, odds and probability, parameter locks and knob recording, per row last step, speed, play mode, shuffle and groove; 64 patterns and chains
 - 5 factory kits and your own; MIDI notes 36-39, CC 74 on the cutoffs, MIDI learn by right click; four extra outputs, one per voice
-- The panel with the colours turned round: light grey with black print, dark metal cheeks, toggle switches, mechanical keys
+- The panel with the colours turned round: light grey powder-coated steel with black print, dark anodized cheeks with their screws
+- Rendered like the real thing: every knob and key its own plastic and its own use (polish, grime, a thumb's shine, now and then a print), their shadows traced in the lamp's light; chrome bat toggles traced in light; the coat's fine orange-peel, its patches, the lamp's broken reflection, a few years of wear
+- LIGHT: five scenes (STUDIO, DAYLIGHT, EVENING, STAGE, NIGHT), the lamp dragged anywhere, COLOUR warm / cool, SHADOW soft / hard; in a dim room the LEDs glow; remembered
+- GRAPHICS HQ / SQ: HQ renders every part its own and finest, SQ is lighter for slower computers (remembered)
 - VST3 for Windows, VST3/AU/Standalone for the Mac (installer .pkg), VST3/LV2/Standalone for Linux

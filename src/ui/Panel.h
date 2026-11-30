@@ -32,6 +32,8 @@ public:
     ~Panel() override;
     void paint(juce::Graphics &) override;
     void poll();
+    void paintOverChildren(juce::Graphics &) override;
+    void lightChanged(bool render);   /* (render: the lamp's place or hardness changed - the face made again) */
     std::vector<szoom::Section> zoomSections() const;
     szoom::Sharp sharp;
 
@@ -91,7 +93,7 @@ private:
     void writeLock(int v, int k, float val);
 
     void build();
-    juce::Image makeBackground(juce::Rectangle<float> area, float sc);
+    void paintFace(juce::Graphics &g, float density);
     void timerCallback() override { poll(); }
 
     template <typename T, typename... A> T *add(A &&...a)

@@ -73,6 +73,13 @@ The bar above the panel: **◀ ▶** step through the kits, a click on the kit's
 four voices as your own kit (`Documents/HD-0815/Kits`, `.hdkit` files), **A- / A+** the window's size (kept, also after
 closing). Factory kits: THUNDER, BUNKER, GLASS, RUST, DRONE FIELD. A click on a section's name zooms it in.
 
+## Light and graphics
+
+The bar above the panel: **LIGHT** steps through five scenes (STUDIO, DAYLIGHT, EVENING, STAGE, NIGHT); drag the lamp
+in the small field anywhere over the panel - shadows, gloss and reflection follow; **COLOUR** (warm / cool) and
+**SHADOW** (soft / hard); a double click goes back to the scene's own. **GFX: HQ / SQ**: HQ renders every knob and key
+its own and finest, SQ is lighter for slower computers. All of it is remembered.
+
 ## Building
 
 ```

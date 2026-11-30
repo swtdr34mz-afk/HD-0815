@@ -168,6 +168,29 @@ juce::File Hd0815Processor::kitFolder()
     return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("HD-0815").getChildFile("Kits");
 }
 
+static juce::File settingsFile()
+{
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("HD-0815").getChildFile("settings.xml");
+}
+
+double Hd0815Processor::setting(const char *name, double def)
+{
+    if (auto xml = juce::XmlDocument::parse(settingsFile()))
+        return xml->getDoubleAttribute(name, def);
+    return def;
+}
+
+void Hd0815Processor::remember(const std::vector<std::pair<const char *, double>> &values)
+{
+    juce::XmlElement xml("HD0815_SETTINGS");
+    if (auto old = juce::XmlDocument::parse(settingsFile()))
+        xml = *old;
+    for (auto &v : values)
+        xml.setAttribute(v.first, v.second);
+    settingsFile().getParentDirectory().createDirectory();
+    xml.writeTo(settingsFile());
+}
+
 void Hd0815Processor::loadUserKits()
 {
     userKits.clear();

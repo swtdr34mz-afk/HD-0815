@@ -7,6 +7,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "ui/Render.h"
+#include "ui/Art.h"
 
 using namespace pk;
 
@@ -15,6 +16,12 @@ int main(int argc, char **argv)
     juce::ScopedJuceInitialiser_GUI gui;
     juce::String out = argc > 1 ? argv[1] : "shot.png";
     float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
+    if (argc > 3) {
+        /* a light scene (0..4) and HQ / SQ for the picture (the settings the editor reads) */
+        auto l = art::scene(std::atoi(argv[3]));
+        Hd0815Processor::remember({{"lightScene", (double)l.scene}, {"lampU", (double)l.u}, {"lampV", (double)l.v}, {"lightWarm", (double)l.warm},
+                                   {"lightHard", (double)l.hard}, {"lightCustom", 0.0}, {"hq", argc > 4 ? std::atof(argv[4]) : 1.0}});
+    }
     int fails = 0;
     auto check = [&](bool ok, const char *what) {
         if (!ok) {

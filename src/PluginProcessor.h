@@ -41,6 +41,9 @@ public:
     };
     std::vector<UserKit> userKits;
     static juce::File kitFolder();
+    /* the plugin's own settings, the same for every instance (Documents/HD-0815/settings.xml): the light, HQ / SQ */
+    static double setting(const char *name, double def);
+    static void remember(const std::vector<std::pair<const char *, double>> &values);
     void loadUserKits();
     int saveKit(const juce::String &name);
     bool kitEdited();

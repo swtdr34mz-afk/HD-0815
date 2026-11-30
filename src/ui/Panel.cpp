@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (HD-0815) */
 #include "Panel.h"
 #include "Render.h"
+#include "Art.h"
 #include "BinaryData.h"
 #include <cmath>
 #include <map>
@@ -104,11 +105,11 @@ struct Panel::Knob : juce::Component
     float d;
     dfui::KnobStyle style;
     uint32_t seed;
+    art::Tone tone = art::BLACK;
     int steps = 0;
     float value = 0.0f, dragStart = 0.0f, shownV = 0.0f;
     int dragY = 0;
-    juce::Image cache;
-    float cacheAngle = -100.0f, cacheScale = 0.0f;
+    bool shownOnce = false;
     /* a voice knob: its voice and knob (else -1) - the lock and the record go through these */
     int voice = -1, knob = -1;
     std::function<float()> lockGet;                  /* the lock being edited: its value, or -1 */
@@ -132,35 +133,28 @@ struct Panel::Knob : juce::Component
     {
         float l = locked();
         float s = l >= 0.0f ? l : value;
-        if (std::fabs(s - shownV) > 1e-4f || cache.isNull()) {
+        if (std::fabs(s - shownV) > 1e-4f || !shownOnce) {
+            shownOnce = true;
             shownV = s;
             repaint();
         }
     }
-    float angle() const
+    float pos() const
     {
-        if (steps > 1) {
-            int i = juce::jlimit(0, steps - 1, (int)std::lround(shownV * (float)(steps - 1)));
-            return ((float)i / (float)(steps - 1) * 2.0f - 1.0f) * KNOB_ARC;
-        }
-        return (shownV * 2.0f - 1.0f) * KNOB_ARC;
+        if (steps > 1)
+            return (float)juce::jlimit(0, steps - 1, (int)std::lround(shownV * (float)(steps - 1))) / (float)(steps - 1);
+        return shownV;
     }
+    /* (the knob's body is rendered into the panel, with its shadow: here only the line printed on its top) */
+    juce::Rectangle<float> square() const { return juce::Rectangle<float>(d / 0.84f, d / 0.84f).withCentre(getLocalBounds().toFloat().getCentre()); }
     void paint(juce::Graphics &g) override
     {
-        float sc = physScale(g);
-        float a = angle();
-        if (cache.isNull() || std::fabs(a - cacheAngle) > 0.004f || std::fabs(sc - cacheScale) > 0.01f) {
-            cache = renderKnob(d, style, seed, sc, a);
-            cacheAngle = a;
-            cacheScale = sc;
-        }
-        float m = shadowMargin(d);
-        g.drawImage(cache, juce::Rectangle<float>(0, 0, d + 2 * m, d + 2 * m).withCentre(getLocalBounds().toFloat().getCentre()));
+        art::knobPointer(g, square(), pos(), KNOB_ARC / juce::MathConstants<float>::pi, tone);
         if (locking()) {
             /* locking: a red ring round the knob's foot */
             auto c = getLocalBounds().toFloat().getCentre();
             g.setColour(LED_RED.withAlpha(0.8f));
-            g.drawEllipse(juce::Rectangle<float>(d + 7.0f, d + 7.0f).withCentre(c), 1.6f);
+            g.drawEllipse(juce::Rectangle<float>(d + 9.0f, d + 9.0f).withCentre(c), 1.8f);
         }
     }
     bool hitTest(int x, int y) override
@@ -230,31 +224,23 @@ struct Panel::Switch : juce::Component
     std::unique_ptr<juce::ParameterAttachment> att;
     int n, pos = 0;
     uint32_t seed;
+    bool inv = false;                              /* an ON / OFF switch: up is ON */
     static constexpr float SIZE = 1.2f;
     Switch(juce::RangedAudioParameter *p, int positions, float cx, float cy, uint32_t sd) : param(p), n(positions), seed(sd)
     {
         setBounds(juce::Rectangle<float>(cx - 24.0f, cy - 32.0f, 48.0f, 64.0f).getSmallestIntegerContainer());
         att = std::make_unique<juce::ParameterAttachment>(*param, [this](float v) {
             pos = juce::jlimit(0, n - 1, (int)std::lround(param->convertTo0to1(v) * (float)(n - 1)));
+            if (inv)
+                pos = n - 1 - pos;
             repaint();
         });
         att->sendInitialUpdate();
     }
     void paint(juce::Graphics &g) override
     {
-        const float sc = juce::jmin(7.2f, physScale(g) * SIZE);
-        auto &img = picture(sc, pos, n, (int)(seed % 3u));
-        auto c = getLocalBounds().toFloat().getCentre();
-        g.drawImage(img, juce::Rectangle<float>(40.0f * SIZE, 54.0f * SIZE).withCentre(c.translated(0.0f, 5.0f * SIZE)));
-    }
-    static const juce::Image &picture(float sc, int position, int positions, int variant)
-    {
-        static std::map<std::tuple<int, int, int, int>, juce::Image> cache;
-        auto key = std::make_tuple((int)std::lround(sc * 20.0f), position, positions, variant);
-        auto it = cache.find(key);
-        if (it == cache.end())
-            it = cache.emplace(key, dfui::renderToggle(sc, position, positions, variant, COAT)).first;
-        return it->second;
+        /* the traced chrome switch: washer, hex nut, threaded bushing, the lever thrown, its shadow in the lamp's light */
+        art::toggleTraced(g, getLocalBounds().toFloat().getCentre(), SIZE, pos, n, (int)(seed % 3u), false);
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
@@ -269,6 +255,8 @@ struct Panel::Switch : juce::Component
         int want = n == 3 ? (y < 0.38f ? 0 : (y > 0.62f ? 2 : 1)) : (y < 0.5f ? 0 : 1);
         if (want == pos && n == 2)
             want = 1 - pos;
+        if (inv)
+            want = n - 1 - want;
         att->setValueAsCompleteGesture(param->convertFrom0to1((float)want / (float)(n - 1)));
     }
 };
@@ -287,17 +275,13 @@ struct Panel::Btn : juce::Component
         float m = shadowMargin(h) + h * 0.35f;
         setBounds(juce::Rectangle<float>(cx - w * 0.5f - m, cy - h * 0.5f - m, w + 2 * m, h + 2 * m).getSmallestIntegerContainer());
     }
+    bool down = false;
     void paint(juce::Graphics &g) override
     {
-        float sc = physScale(g);
-        float l = std::round(litNow * 10.0f) / 10.0f;
-        if (cache.isNull() || l != cacheLit || std::fabs(sc - cacheScale) > 0.01f) {
-            cache = renderRectButton(w, h, seed, sc, LED_RED, l * 0.85f, true);
-            cacheLit = l;
-            cacheScale = sc;
-        }
-        auto ctr = getLocalBounds().toFloat().getCentre();
-        g.drawImage(cache, juce::Rectangle<float>((float)cache.getWidth() / sc, (float)cache.getHeight() / sc).withCentre(ctr));
+        /* a dark square plastic button in its opening (rendered, its use, its shadow), its LED */
+        auto cap = juce::Rectangle<float>(w, h).withCentre(getLocalBounds().toFloat().getCentre());
+        art::buttonBody(g, cap, true, down, (int)(seed % 1000000u));
+        art::led(g, {cap.getCentreX(), cap.getY() + 5.5f + (down ? 0.5f : 0.0f)}, 2.4f, litNow);
     }
     bool hitTest(int x, int y) override
     {
@@ -306,8 +290,17 @@ struct Panel::Btn : juce::Component
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
-        if (!e.mods.isPopupMenu() && onDown)
+        if (e.mods.isPopupMenu())
+            return;
+        down = true;
+        repaint();
+        if (onDown)
             onDown();
+    }
+    void mouseUp(const juce::MouseEvent &) override
+    {
+        down = false;
+        repaint();
     }
     void update()
     {
@@ -337,27 +330,10 @@ struct Panel::Key : juce::Component
     }
     void paint(juce::Graphics &g) override
     {
-        float sc = physScale(g);
-        if (cache.isNull() || std::fabs(sc - cacheScale) > 0.01f) {
-            cache = renderKey(w, h, seed, sc, dark, 0.0f);
-            cacheDown = renderKey(w, h, seed, sc, dark, 1.0f);
-            cacheScale = sc;
-        }
-        auto ctr = getLocalBounds().toFloat().getCentre();
-        const auto &img = down ? cacheDown : cache;
-        g.drawImage(img, juce::Rectangle<float>((float)img.getWidth() / sc, (float)img.getHeight() / sc).withCentre(ctr.translated(0.0f, down ? 0.6f : 0.0f)));
-        auto r = juce::Rectangle<float>(8.0f, 3.8f).withCentre({ctr.x, ctr.y - h * 0.5f + 6.0f + (down ? 0.6f : 0.0f)});
-        if (litNow > 0.02f) {
-            g.setColour(LED_RED.withAlpha(0.16f * litNow));
-            g.fillEllipse(r.expanded(5.0f, 4.0f));
-            g.setColour(LED_RED.withMultipliedBrightness(0.55f + 0.45f * litNow).withAlpha(0.6f + 0.4f * litNow));
-            g.fillRoundedRectangle(r, 1.2f);
-            g.setColour(juce::Colour(0xffffd2b8).withAlpha(0.7f * litNow * litNow));
-            g.fillRoundedRectangle(r.reduced(1.6f, 0.9f), 0.8f);
-        } else {
-            g.setColour(dark ? juce::Colour(0xff2a1712) : juce::Colour(0xff8a6e66));
-            g.fillRoundedRectangle(r, 1.2f);
-        }
+        /* a square plastic key in its opening (rendered: its own shade and use, its traced shadow), its LED */
+        auto cap = juce::Rectangle<float>(w, h).withCentre(getLocalBounds().toFloat().getCentre());
+        art::buttonBody(g, cap, dark, down, (int)(seed % 1000000u));
+        art::led(g, {cap.getCentreX(), cap.getY() + 7.0f + (down ? 0.6f : 0.0f)}, 3.0f, litNow);
     }
     bool hitTest(int x, int y) override
     {
@@ -396,21 +372,7 @@ struct Panel::Led : juce::Component
     std::function<float()> level;
     float shown = 0.0f;
     Led(float cx, float cy) { setBounds((int)(cx - 10), (int)(cy - 10), 20, 20); }
-    void paint(juce::Graphics &g) override
-    {
-        auto c = getLocalBounds().toFloat().getCentre();
-        auto r = juce::Rectangle<float>(7.0f, 7.0f).withCentre(c);
-        g.setColour(juce::Colour(0xff1a1612));
-        g.fillEllipse(r.expanded(1.6f));
-        if (shown > 0.02f) {
-            g.setColour(LED_RED.withAlpha(0.25f * shown));
-            g.fillEllipse(r.expanded(5.5f));
-        }
-        g.setColour(juce::Colour(0xff4a1208).interpolatedWith(LED_RED, shown));
-        g.fillEllipse(r);
-        g.setColour(juce::Colours::white.withAlpha(0.25f + 0.5f * shown));
-        g.fillEllipse(juce::Rectangle<float>(2.0f, 1.5f).withCentre(c.translated(-1.3f, -1.4f)));
-    }
+    void paint(juce::Graphics &g) override { art::led(g, getLocalBounds().toFloat().getCentre(), 3.8f, shown); }
     void update()
     {
         float l = level ? juce::jlimit(0.0f, 1.0f, level()) : 0.0f;
@@ -896,11 +858,11 @@ float Panel::stepLit(int r, int s) const
     }
     if (r == lockV && s == lockS)
         return blink ? 1.0f : 0.1f;
-    float l = st.on ? (st.hasLock() ? 0.6f : 0.42f) : 0.0f;
+    float l = st.on ? (st.hasLock() ? 0.85f : 0.72f) : 0.0f;
     if (s >= tk.last)
-        l *= 0.3f;
+        l *= 0.35f;
     if (at == s)
-        l = st.on ? 1.0f : 0.2f;
+        l = st.on ? 1.0f : 0.4f;
     return l;
 }
 
@@ -951,10 +913,18 @@ void Panel::build()
     for (const auto &c : MCTL) {
         float cx = (c.kind == M_BIG ? mCol(c.col) : mCol(c.col)) + dfui::jitter(next(), 3) * 0.4f;
         auto *prm = proc.param(c.param);
-        if (c.kind == M_SWITCH)
-            switches.push_back(add<Switch>(prm, 2, cx, c.y + 2.0f, seed));
+        if (c.kind == M_SWITCH) {
+            auto *sw = add<Switch>(prm, 2, cx, c.y + 2.0f, seed);
+            sw->inv = true;
+            sw->att->sendInitialUpdate();
+            switches.push_back(sw);
+        }
         else if (c.kind == M_BIG)
-            knobs.push_back(add<Knob>(prm, cx, c.y + 6.0f, 66.0f, dfui::KS_WHITE_ROUND, seed));
+        {
+            auto *big = add<Knob>(prm, cx, c.y + 6.0f, 66.0f, dfui::KS_WHITE_ROUND, seed);
+            big->tone = art::WHITE;
+            knobs.push_back(big);
+        }
         else if (c.kind == M_STEP)
             knobs.push_back(add<Knob>(prm, cx, c.y + 2.0f, VKD, dfui::KS_BLACK_POINTER, seed, paramDef(c.param).steps));
         else
@@ -1079,30 +1049,64 @@ void Panel::poll()
     }
 }
 
-juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
+/* the cheeks: dark anodized aluminium, bead-blasted, the outer edge rounded over, two screws each */
+static void cheeks(juce::Graphics &g, float W, float H)
 {
-    std::vector<juce::Point<float>> hot;
-    for (auto *k : knobs)
-        hot.push_back(k->getBounds().toFloat().getCentre());
-    for (auto *k : steps)
-        hot.push_back(k->getBounds().toFloat().getCentre());
-    for (auto *k : taps)
-        hot.push_back(k->getBounds().toFloat().getCentre());
-    for (auto *b : buttons)
-        hot.push_back(b->getBounds().toFloat().getCentre());
-    /* the coat: a light warm grey all over; the cheeks dark anodized metal */
-    auto &fs = dfui::faceStyle();
-    fs.r = 0.80f, fs.g = 0.79f, fs.b = 0.75f;
-    fs.zones = false;
-    fs.metalCheeks = true;
-    juce::Image bg = dfui::renderFace((float)W, (float)H, sc, hot, area);
-    dfui::addFingerprints(bg, sc, {{180, 470}, {420, 640}, {760, 560}, {1050, 700}, {1262, 600}, {300, 300}, {980, 150}, {620, 240},
-                                   {1180, 400}, {120, 690}, {860, 650}, {1300, 520}, {520, 380}, {150, 260}}, 815u, area.getTopLeft());
+    for (int side = 0; side < 2; ++side) {
+        const float x0 = side ? W - dfui::WOOD : 0.0f;
+        auto r = juce::Rectangle<float>(x0, 0.0f, dfui::WOOD, H);
+        juce::ColourGradient cg(juce::Colour(0xff2b2d31), r.getX(), 0, juce::Colour(0xff141518), r.getRight(), 0, false);
+        if (side)
+            cg = juce::ColourGradient(juce::Colour(0xff141518), r.getX(), 0, juce::Colour(0xff26282c), r.getRight(), 0, false);
+        cg.addColour(side ? 0.75 : 0.25, juce::Colour(0xff222428));
+        g.setGradientFill(cg);
+        g.fillRect(r);
+        /* the bead-blast: fine specks, light and dark */
+        juce::Random rnd(77 + side);
+        for (int i = 0; i < (int)(H * 2.2f); ++i) {
+            float x = r.getX() + rnd.nextFloat() * r.getWidth(), y = rnd.nextFloat() * H;
+            g.setColour((rnd.nextBool() ? juce::Colours::white : juce::Colours::black).withAlpha(0.04f + 0.05f * rnd.nextFloat()));
+            g.fillRect(x, y, 0.7f, 0.7f);
+        }
+        /* the lamp along the rounded outer edge, the seam against the coat */
+        const float ox = side ? r.getRight() - 3.0f : r.getX() + 1.0f;
+        g.setColour(juce::Colours::white.withAlpha(side ? 0.06f : 0.16f));
+        g.fillRect(ox, 0.0f, 2.0f, H);
+        const float sx = side ? r.getX() : r.getRight() - 1.4f;
+        g.setColour(juce::Colour(0xff050506));
+        g.fillRect(sx, 0.0f, 1.4f, H);
+        /* two screws: a countersunk head, its cross, a glint */
+        for (float y : {H * 0.12f, H * 0.88f}) {
+            auto c = juce::Point<float>(r.getCentreX(), y);
+            g.setColour(juce::Colour(0xff050506));
+            g.fillEllipse(juce::Rectangle<float>(11.0f, 11.0f).withCentre(c.translated(0.4f, 0.6f)));
+            juce::ColourGradient sg(juce::Colour(0xff8d9096), c.x - 3.0f, c.y - 3.0f, juce::Colour(0xff2a2c30), c.x + 4.0f, c.y + 4.0f, false);
+            g.setGradientFill(sg);
+            g.fillEllipse(juce::Rectangle<float>(9.6f, 9.6f).withCentre(c));
+            const float a = 0.4f + 0.9f * (float)side + y * 0.001f;
+            g.setColour(juce::Colour(0xff101114));
+            for (float k : {0.0f, 1.5708f}) {
+                auto d = juce::Point<float>(std::cos(a + k), std::sin(a + k)) * 3.6f;
+                g.drawLine({c - d, c + d}, 1.3f);
+            }
+            g.setColour(juce::Colours::white.withAlpha(0.35f));
+            g.fillEllipse(juce::Rectangle<float>(2.2f, 1.4f).withCentre(c.translated(-2.2f, -2.4f)));
+        }
+    }
+}
 
-    juce::Image ink(juce::Image::ARGB, bg.getWidth(), bg.getHeight(), true);
+void Panel::paintFace(juce::Graphics &g, float density)
+{
+    const float px = 1.0f / juce::jmax(0.5f, density);      /* (one screen pixel, in panel units) */
+    const auto face = juce::Rectangle<float>(dfui::WOOD, 0.0f, (float)W - 2.0f * dfui::WOOD, (float)H);
+    /* the light grey powder coat on the steel: its colour, thicker and thinner in soft patches, the print on it, the
+     * coat's fine orange-peel over all of it (the print under its clear top), the lamp's fall-off */
+    g.setColour(art::coat());
+    g.fillRect(face);
+    art::coatPatches(g, face);
     {
-        juce::Graphics g(ink);
-        g.addTransform(juce::AffineTransform::translation(-area.getX(), -area.getY()).scaled(sc));
+        juce::Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(face.toNearestInt());
         g.setColour(INK);
         /* the voices: a black band with each one's name (white: the colours turned round), the frames */
         for (int v = 0; v < NVOICE; ++v) {
@@ -1261,77 +1265,120 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
             g.drawText(a, juce::Rectangle<float>(x, y, wa + 4.0f, 40.0f), juce::Justification::centredLeft, false);
             g.drawLine(x, H - 14.0f, 1362.0f, H - 14.0f, 1.4f);
         }
+    
     }
+    art::coatFace(g, face, density);
+    art::lampFalloff(g, face);
+    /* the lamp's reflection in the coat, the years of use (never on the controls), the folded edge */
     {
-        /* the print's wear: thinner where fingers rub, never gone */
-        juce::Image::BitmapData bd(ink, juce::Image::BitmapData::readWrite);
-        for (int y = 0; y < ink.getHeight(); ++y)
-            for (int x = 0; x < ink.getWidth(); ++x) {
-                auto c = bd.getPixelColour(x, y);
-                if (c.getAlpha() == 0)
-                    continue;
-                float ux = area.getX() + (float)x / sc, uy = area.getY() + (float)y / sc;
-                float n = 0.5f + 0.5f * std::sin(ux * 0.11f + std::sin(uy * 0.07f) * 3.0f) * std::sin(uy * 0.13f + ux * 0.02f);
-                int px = (int)(ux * 2.0f), py = (int)(uy * 2.0f);
-                float speck = (float)((juce::uint32)((juce::uint32)px * 73856093u ^ (juce::uint32)py * 19349663u) % 1000u) / 1000.0f;
-                float keep = 0.92f + 0.08f * n - (speck > 0.996f ? 0.35f : 0.0f);
-                bd.setPixelColour(x, y, c.withMultipliedAlpha(juce::jlimit(0.3f, 1.0f, keep)));
-            }
+        std::vector<juce::Point<float>> played;
+        std::vector<juce::Rectangle<float>> keep;
+        for (auto *k : knobs) {
+            if (k->voice >= 0 && (k->knob == 0 || k->knob == 4) || k->tone == art::WHITE)
+                played.push_back(k->getBounds().toFloat().getCentre());
+        }
+        for (auto &pt : parts)
+            keep.push_back(pt->getBounds().toFloat().reduced(4.0f));
+        art::lampReflection(g, face, px);
+        art::wear(g, face, px, played, keep);
+        art::panelEdge(g, face);
     }
-    juce::Graphics g(bg);
-    g.drawImageAt(ink, 0, 0);
-    g.addTransform(juce::AffineTransform::translation(-area.getX(), -area.getY()).scaled(sc));
-    {
-        /* the dirt where parts stand on the panel: a dark ring round each knob's foot, a seam round the keys */
-        uint32_t ds = 555u;
-        auto ringAt = [&](juce::Point<float> c, float rad, float strength) {
-            float j = dfui::jitter(ds, 1), k = dfui::jitter(ds, 2);
-            ds = ds * 1664525u + 1013904223u;
-            juce::ColourGradient cg(juce::Colour(0x00000000), c.x + j * 2.0f, c.y + k * 2.0f, juce::Colour(0x00000000), c.x + j * 2.0f + rad + 9.0f, c.y, true);
-            cg.addColour(rad / (rad + 9.0f), juce::Colour::fromFloatRGBA(0.14f, 0.12f, 0.09f, 0.0f));
-            cg.addColour((rad + 1.5f) / (rad + 9.0f), juce::Colour::fromFloatRGBA(0.14f, 0.12f, 0.09f, strength * (0.7f + 0.3f * j)));
-            g.setGradientFill(cg);
-            g.fillEllipse(juce::Rectangle<float>((rad + 9.0f) * 2.0f, (rad + 9.0f) * 2.0f).withCentre(c.translated(j * 2.0f, k * 2.0f)));
-        };
-        for (auto *k : knobs)
-            ringAt(k->getBounds().toFloat().getCentre(), k->d * 0.5f, 0.3f);
-        for (auto *sw : switches)
-            ringAt(sw->getBounds().toFloat().getCentre(), 7.6f * Switch::SIZE, 0.15f);
-        auto seam = [&](juce::Rectangle<float> r, float strength) {
-            for (int i = 0; i < 3; ++i) {
-                g.setColour(juce::Colour::fromFloatRGBA(0.13f, 0.11f, 0.08f, strength / (float)(i + 1)));
-                g.drawRoundedRectangle(r.expanded(1.0f + 1.6f * (float)i), 3.0f + (float)i, 1.6f);
-            }
-        };
-        for (auto *k : steps)
-            seam(juce::Rectangle<float>(k->w, k->h).withCentre(k->getBounds().toFloat().getCentre()), 0.2f);
-        for (auto *k : taps)
-            seam(juce::Rectangle<float>(k->w, k->h).withCentre(k->getBounds().toFloat().getCentre()), 0.2f);
-        for (auto *k : transport)
-            seam(juce::Rectangle<float>(k->w, k->h).withCentre(k->getBounds().toFloat().getCentre()), 0.2f);
-        for (auto *b : buttons)
-            seam(juce::Rectangle<float>(b->w, b->h).withCentre(b->getBounds().toFloat().getCentre()), 0.18f);
-    }
-    auto metal = juce::Rectangle<float>(dfui::WOOD, 0.0f, (float)W - 2.0f * dfui::WOOD, (float)H);
-    dfui::drawScratches(g, metal, 80, 4815u, true);
-    dfui::drawDust(g, metal, 1500, 815u, sc);
-    return bg;
+    cheeks(g, (float)W, (float)H);
+    /* the knobs' bodies, rendered with their shadows (their pointers are drawn by the knobs) */
+    for (auto *k : knobs)
+        art::knobBody(g, k->square().translated((float)k->getX(), (float)k->getY()), (int)(k->seed % 100000u), k->tone);
 }
 
 void Panel::paint(juce::Graphics &g)
 {
+    /* the face at the screen's own pixel density (sharp at any window size), kept until the size or the light
+     * changes; under the section zoom the whole panel at its size without the zoom, the section sharp on top */
     const float density = physScale(g);
     const float full = juce::jlimit(0.5f, 3.0f, sharp.fullCapped(density, (float)W, (float)H, 6.0f));
     if (bg.isNull() || (!sharp.moving && std::fabs(full - bgScale) > 0.01f)) {
         bgScale = full;
-        bg = makeBackground({0.0f, 0.0f, (float)W, (float)H}, full);
+        bg = juce::Image(juce::Image::RGB, juce::jmax(1, (int)std::ceil(W * full)), juce::jmax(1, (int)std::ceil(H * full)), false);
+        juce::Graphics bgG(bg);
+        bgG.addTransform(juce::AffineTransform::scale(full));
+        paintFace(bgG, full);
     }
     g.drawImage(bg, getLocalBounds().toFloat());
     sharp.draw(g, density, bgScale, [this](juce::Graphics &zg, float zd) {
-        auto part = sharp.r.expanded(4.0f).getIntersection({0.0f, 0.0f, (float)W, (float)H});
-        auto img = makeBackground(part, juce::jmin(zd, 6.0f));
-        zg.drawImage(img, part);
+        juce::Graphics::ScopedSaveState ss(zg);
+        zg.reduceClipRegion(sharp.r.expanded(4.0f).getSmallestIntegerContainer());
+        paintFace(zg, juce::jmin(zd, 6.0f));
     });
+}
+
+/* the light changed: the face (and, rendered in it, the knobs, keys and switches) made again */
+void Panel::lightChanged(bool render)
+{
+    if (render) {
+        art::releaseRendered();
+        art::releaseToggles();
+        bg = juce::Image();
+        bgScale = 0.0f;
+    }
+    repaint();
+}
+
+/* over everything: the light's colour (a pool round the lamp), the room's dark, the corners; in a dim room the
+ * LEDs' glow on the coat */
+void Panel::paintOverChildren(juce::Graphics &g)
+{
+    const auto &L = art::light();
+    const auto r = juce::Rectangle<float>(0, 0, (float)W, (float)H);
+    const float m = juce::jmin(1.0f, std::hypot(L.u, L.v));
+    const juce::Point<float> pool(r.getCentreX() + L.u * (float)W * 0.42f, r.getCentreY() + L.v * (float)H * 0.55f);
+    if (std::abs(L.warm) > 0.01f) {
+        juce::Colour tc = L.warm > 0 ? juce::Colour(0xffff9440) : juce::Colour(0xff4f98ff);
+        float a = std::abs(L.warm);
+        juce::ColourGradient cg(tc.withAlpha(0.16f * a), pool.x, pool.y, tc.withAlpha(0.05f * a), pool.x + (float)W * 0.9f, pool.y, true);
+        g.setGradientFill(cg);
+        g.fillRect(r);
+    }
+    if (L.room < 0.999f) {
+        float d = 1.0f - L.room;
+        juce::ColourGradient dg(juce::Colour(0xff0a0806).withAlpha(d * 0.28f), pool.x, pool.y, juce::Colour(0xff0a0806).withAlpha(d * 0.92f),
+                                pool.x + (float)W * (0.55f + 0.3f * (1.0f - m)), pool.y, true);
+        g.setGradientFill(dg);
+        g.fillRect(r);
+    }
+    if (L.vignette > 0.001f) {
+        juce::ColourGradient vg(juce::Colour(0x00000000), r.getCentreX(), r.getCentreY(), juce::Colour(0xff000000).withAlpha(L.vignette * 0.55f),
+                                r.getCentreX() + (float)W * 0.62f, r.getCentreY(), true);
+        vg.addColour(0.55, juce::Colour(0x00000000));
+        g.setGradientFill(vg);
+        g.fillRect(r);
+    }
+    const float dark = 1.0f - L.room;
+    if (dark > 0.05f) {
+        auto glow = [&](juce::Point<float> p, float lvl) {
+            if (lvl < 0.05f)
+                return;
+            float rad = 7.0f + 16.0f * dark;
+            juce::ColourGradient gg(juce::Colour(0xffff3a1e).withAlpha(juce::jmin(1.0f, 0.5f * lvl * dark)), p.x, p.y, juce::Colour(0x00ff3a1e), p.x + rad, p.y, true);
+            g.setGradientFill(gg);
+            g.fillEllipse(p.x - rad, p.y - rad, 2 * rad, 2 * rad);
+        };
+        for (auto *k : steps)
+            glow(k->getBounds().toFloat().getCentre().translated(0.0f, -k->h * 0.5f + 7.0f), k->litNow);
+        for (auto *k : taps)
+            glow(k->getBounds().toFloat().getCentre().translated(0.0f, -k->h * 0.5f + 7.0f), k->litNow);
+        for (auto *k : transport)
+            glow(k->getBounds().toFloat().getCentre().translated(0.0f, -k->h * 0.5f + 7.0f), k->litNow);
+        for (auto *b : buttons)
+            glow(b->getBounds().toFloat().getCentre().translated(0.0f, -b->h * 0.5f + 5.5f), b->litNow);
+        for (auto *l : leds)
+            glow(l->getBounds().toFloat().getCentre(), l->shown);
+        if (display) {
+            auto db = display->getBounds().toFloat();
+            juce::ColourGradient wg(juce::Colour(0xffff4a2a).withAlpha(0.14f * dark), db.getCentreX(), db.getCentreY(), juce::Colour(0x00ff4a2a),
+                                    db.getCentreX() + db.getWidth() * 0.8f, db.getCentreY(), true);
+            g.setGradientFill(wg);
+            g.fillRect(db.expanded(90.0f));
+        }
+    }
 }
 
 std::vector<szoom::Section> Panel::zoomSections() const
