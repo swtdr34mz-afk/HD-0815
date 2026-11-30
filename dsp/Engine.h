@@ -6,6 +6,7 @@
  * plays its patterns one after the other. */
 #pragma once
 #include <atomic>
+#include <vector>
 #include "Voices.h"
 #include "Pattern.h"
 #include "Fx.h"
@@ -50,6 +51,15 @@ public:
     Live live;
     /* the knob a voice plays with now (its lock or the panel's, the LFO on it): for the panel's rings */
     float knobNow(int voice, int knob) const { return shown[voice][knob]; }
+    /* the sequencer's triggers, written down (for the pattern dragged out as MIDI): when (samples since the log was
+     * set), which voice, how hard. Null: nothing written. */
+    struct Logged {
+        long long at;
+        int voice;
+        float vel;
+    };
+    std::vector<Logged> *log = nullptr;
+    long long logPos = 0;
 
 private:
     float sr = 48000.0f;

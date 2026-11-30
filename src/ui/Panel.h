@@ -60,6 +60,7 @@ private:
     juce::Image bg;
     float bgScale = 0.0f;
     std::vector<std::unique_ptr<juce::Component>> parts;
+    std::unique_ptr<swtd::drag::Key> dragWav, dragMidi;   /* the pattern dragged out into the DAW */
     std::vector<Knob *> knobs;
     std::vector<Switch *> switches;
     std::vector<Btn *> buttons;

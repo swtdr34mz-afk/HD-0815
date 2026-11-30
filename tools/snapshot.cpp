@@ -79,6 +79,33 @@ int main(int argc, char **argv)
         check(ok, "state saved and loaded");
     }
 
+    {
+        /* the pattern dragged out: audio exactly a pass long, not silent; its notes; the files read back */
+        Hd0815Processor d;
+        d.setPlayConfigDetails(0, 2, 48000.0, 512);
+        d.prepareToPlay(48000.0, 512);
+        swtd::drag::Take t;
+        bool ok = d.dragTake(t);
+        float pk = t.audio.getMagnitude(0, t.audio.getNumSamples());
+        const double want = t.beats * 60.0 / t.bpm * 48000.0;
+        auto wav = juce::File("/tmp/pk-drag.wav"), mid = juce::File("/tmp/pk-drag.mid");
+        bool files = swtd::drag::writeWav(wav, t) && swtd::drag::writeMidi(mid, t);
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> rd(fm.createReaderFor(wav));
+        juce::MidiFile mf;
+        juce::FileInputStream mi(mid);
+        int ons = 0;
+        if (mf.readFrom(mi) && mf.getNumTracks() == 2)
+            for (auto *ev : *mf.getTrack(1))
+                ons += ev->message.isNoteOn();
+        std::printf("drag test: %s, %.2f beats at %.0f bpm, peak %.2f, %d notes (%d in the file)\n", t.name.toRawUTF8(),
+                    t.beats, t.bpm, pk, (int)t.notes.size(), ons);
+        check(ok && files && rd && rd->lengthInSamples == t.audio.getNumSamples() && pk > 0.05f && !t.notes.empty()
+                  && ons == (int)t.notes.size() && std::abs(t.audio.getNumSamples() - want) <= 1.0,
+              "the pattern dragged out: a pass of audio and its notes");
+    }
+
     /* the panel, used as a player would */
     Hd0815Processor q;
     q.setPlayConfigDetails(0, 2, 48000.0, 512);

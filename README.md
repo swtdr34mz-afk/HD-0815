@@ -80,6 +80,13 @@ in the small field anywhere over the panel - shadows, gloss and reflection follo
 **SHADOW** (soft / hard); a double click goes back to the scene's own. **GFX: HQ / SQ**: HQ renders every knob and key
 its own and finest, SQ is lighter for slower computers. All of it is remembered.
 
+## Drag the pattern into your DAW
+
+Under the compressor are two keys, **WAV** and **MIDI**. Grab one and drop it on a track (or the desktop): WAV is the chosen
+pattern as you hear it - your sounds, knobs, mutes and the tempo - exactly one pattern long and seamless when it
+loops (the tails at its end ring on into its start); MIDI is its notes (the MIDI notes the voices play on, 36..39; velocity from the step). Each drag is a new file in your
+Music folder, under HD-0815/Drags.
+
 ## Building
 
 ```
