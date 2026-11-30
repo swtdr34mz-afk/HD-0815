@@ -1,0 +1,113 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (HD-0815) */
+/* HD-0815 as a plugin (VST3, AU on the Mac, LV2 on Linux) and a standalone app: the engine (dsp/Engine.h), its
+ * parameters for the host, the 64 patterns (with their locks) and the chain saved with the project. MIDI in: notes
+ * 36..39 play voices 1..4 (velocity: their level); CC 74 moves every CUTOFF around its knob. The sequencer runs on the
+ * host's transport; with the host stopped (and in the standalone app) on its own clock, from the panel's PLAY.
+ * Outputs: the main mix, and each voice on its own (four more outputs, off until the host turns them on). */
+#pragma once
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <atomic>
+#include "Engine.h"
+
+class Hd0815Processor : public juce::AudioProcessor
+{
+public:
+    Hd0815Processor();
+    ~Hd0815Processor() override = default;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout &layouts) const override;
+    void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
+
+    juce::AudioProcessorEditor *createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "HD-0815"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 8.0; }
+
+    /* the kits (the DAW's programs): the factory ones, then the user's own (Documents/HD-0815/Kits) */
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return currentKit.load(); }
+    void setCurrentProgram(int index) override;
+    const juce::String getProgramName(int index) override;
+    void changeProgramName(int, const juce::String &) override {}
+    struct UserKit {
+        juce::String name;
+        std::vector<float> v;
+    };
+    std::vector<UserKit> userKits;
+    static juce::File kitFolder();
+    void loadUserKits();
+    int saveKit(const juce::String &name);
+    bool kitEdited();
+    void getStateInformation(juce::MemoryBlock &destData) override;
+    void setStateInformation(const void *data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+    juce::RangedAudioParameter *param(int p) const { return params[p]; }
+
+    /* the panel's own transport and tap keys */
+    void setInternalPlay(bool on) { internalPlay.store(on); }
+    bool internalPlaying() const { return internalPlay.load(); }
+    void resetClock() { resetReq.store(true); }
+    void hit(int voice, float vel);
+    bool playing() const { return internalPlay.load() || hostPlaying.load(); }
+
+    /* the panel's state (kept while it is closed) */
+    std::atomic<float> uiScale{0.75f};
+    std::atomic<bool> uiScaleSet{false};
+    std::atomic<bool> recording{false}, followHost{true};
+    std::atomic<uint32_t> muteMask{0};
+    std::atomic<juce::uint32> midiSeen{0};
+    /* the chain: patterns played one after the other */
+    void chainAppend(int pattern);
+    void chainClear();
+    std::vector<int> chainCopy() const;
+    /* a knob turned while REC runs: written as a lock into the step its voice is on */
+    void recordKnob(int voice, int knob, float v);
+
+    /* what the panel shows */
+    std::atomic<int> stepNow[pk::NVOICE];
+    std::atomic<int> patternNow{0};
+    std::atomic<float> meter[pk::NVOICE];
+    std::atomic<uint32_t> trigs[pk::NVOICE];
+    std::atomic<float> knobShown[pk::NVOICE][pk::NKNOB];
+    std::atomic<float> reduction{0.0f}, lfoNow{0.0f};
+    std::atomic<bool> hostPlaying{false};
+
+    /* the patterns: read and written under the lock (the panel edits them, the audio thread plays them) */
+    pk::Pattern patternCopy(int i) const;
+    void setPattern(int i, const pk::Pattern &p);
+
+private:
+    std::unique_ptr<pk::Engine> engine;
+    std::atomic<int> currentKit{0};
+    std::vector<float> kitLoaded;
+    std::vector<float> kitOf(int index) const;
+    juce::RangedAudioParameter *params[pk::NPARAM] = {};
+    std::atomic<bool> internalPlay{false}, resetReq{false};
+    double internalPpq = 0.0;
+    bool engineWasInternal = false;
+    std::vector<int> chain;
+    double blockPpq = 0.0, blockBpm = 120.0;
+    std::vector<float> voiceBuf[pk::NVOICE];
+    mutable juce::SpinLock patLock;
+
+    struct KeyHit {
+        int voice;
+        float vel;
+    };
+    juce::AbstractFifo hitFifo{64};
+    std::array<KeyHit, 64> hits;
+
+    void handleMidi(const juce::MidiMessage &m);
+    void recordHit(int voice, double ppq);
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    static BusesProperties buses();
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Hd0815Processor)
+};

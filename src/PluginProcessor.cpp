@@ -1,0 +1,532 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (HD-0815) */
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include "Presets.h"
+
+using namespace pk;
+
+namespace
+{
+constexpr int NKITPARAM = NVOICE * NVK;      /* a kit: the four voices (their switches, knobs, LFO assignment) */
+
+juce::String textOf(int p, float v)
+{
+    char b[48];
+    paramText(p, v, b, (int)sizeof b);
+    return b;
+}
+
+/* a pattern into a stream and back (the project's state, version 1) */
+void writePat(juce::OutputStream &o, const Pattern &p)
+{
+    o.writeByte((char)p.master);
+    o.writeString(p.name);
+    for (int t = 0; t < NVOICE; ++t) {
+        o.writeByte((char)p.t[t].last);
+        o.writeByte((char)p.t[t].speed);
+        o.writeByte((char)p.t[t].dir);
+        o.writeByte((char)p.t[t].shuffle);
+        o.writeByte((char)p.t[t].groove);
+        for (int s = 0; s < NSTEP; ++s) {
+            const Step &st = p.s[t][s];
+            o.writeByte((char)(st.on ? 1 : 0));
+            o.writeByte((char)st.rat);
+            o.writeByte((char)st.odds);
+            o.write(st.lock, NKNOB);
+        }
+    }
+}
+
+void readPat(juce::InputStream &in, Pattern &p)
+{
+    p.clear();
+    p.master = (uint8_t)juce::jlimit(1, 64, (int)(uint8_t)in.readByte());
+    in.readString().copyToUTF8(p.name, sizeof(p.name));
+    for (int t = 0; t < NVOICE; ++t) {
+        p.t[t].last = (uint8_t)juce::jlimit(1, NSTEP, (int)(uint8_t)in.readByte());
+        p.t[t].speed = (uint8_t)juce::jlimit(0, NSPEED - 1, (int)(uint8_t)in.readByte());
+        p.t[t].dir = (uint8_t)juce::jlimit(0, NDIR - 1, (int)(uint8_t)in.readByte());
+        p.t[t].shuffle = (uint8_t)juce::jlimit(0, 15, (int)(uint8_t)in.readByte());
+        p.t[t].groove = (uint8_t)juce::jlimit(0, NGROOVE - 1, (int)(uint8_t)in.readByte());
+        for (int s = 0; s < NSTEP; ++s) {
+            Step &st = p.s[t][s];
+            st.on = in.readByte() != 0;
+            st.rat = (uint8_t)juce::jlimit(1, 5, (int)(uint8_t)in.readByte());
+            st.odds = (uint8_t)juce::jlimit(0, NODDS - 1, (int)(uint8_t)in.readByte());
+            in.read(st.lock, NKNOB);
+        }
+    }
+}
+} // namespace
+
+juce::AudioProcessorValueTreeState::ParameterLayout Hd0815Processor::createLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    for (int p = 0; p < NPARAM; ++p) {
+        const ParamDef &d = paramDef(p);
+        juce::ParameterID id{d.id, 1};
+        if (d.kind == K_ONOFF) {
+            layout.add(std::make_unique<juce::AudioParameterBool>(id, d.name, d.def >= 0.5f));
+        } else if (d.steps > 1 && d.kind != K_PATTERN) {
+            juce::StringArray c;
+            for (int i = 0; i < d.steps; ++i)
+                c.add(textOf(p, valueOf(p, i)));
+            if (p < P_VOICES_END && p % NVK == VK_ALGO)
+                for (int i = 0; i < 3; ++i)
+                    c.set(i, juce::String(i + 1) + " " + ALGO_NAME[p / NVK][i]);
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, d.name, c, stepOf(p, d.def)));
+        } else if (d.kind == K_PATTERN) {
+            layout.add(std::make_unique<juce::AudioParameterInt>(id, d.name, 0, NPATTERN - 1, 0,
+                juce::AudioParameterIntAttributes().withStringFromValueFunction([](int v, int) {
+                    return juce::String::charToString((juce::juce_wchar)('A' + v / 16)) + juce::String(v % 16 + 1).paddedLeft('0', 2);
+                })));
+        } else {
+            layout.add(std::make_unique<juce::AudioParameterFloat>(id, d.name, juce::NormalisableRange<float>(0.0f, 1.0f),
+                d.def, juce::AudioParameterFloatAttributes().withStringFromValueFunction([p](float v, int) { return textOf(p, v); })));
+        }
+    }
+    return layout;
+}
+
+juce::AudioProcessor::BusesProperties Hd0815Processor::buses()
+{
+    auto b = BusesProperties().withOutput("Main", juce::AudioChannelSet::stereo(), true);
+    for (int v = 0; v < NVOICE; ++v)
+        b = b.withOutput("Voice " + juce::String(v + 1), juce::AudioChannelSet::stereo(), false);
+    return b;
+}
+
+Hd0815Processor::Hd0815Processor()
+    : AudioProcessor(buses()), apvts(*this, nullptr, "HD0815", createLayout()), engine(std::make_unique<Engine>())
+{
+    for (int p = 0; p < NPARAM; ++p)
+        params[p] = apvts.getParameter(paramDef(p).id);
+    for (int v = 0; v < NVOICE; ++v) {
+        stepNow[v].store(-1);
+        meter[v].store(0.0f);
+        trigs[v].store(0);
+        for (int k = 0; k < NKNOB; ++k)
+            knobShown[v][k].store(0.0f);
+    }
+    engine->prepare(48000.0f);
+    loadFactoryPatterns(engine->patterns);
+    loadUserKits();
+    setCurrentProgram(0);
+}
+
+/* ------------------------------------------------------------------------------------------ the kits */
+int Hd0815Processor::getNumPrograms() { return NFACTORY_KITS + (int)userKits.size(); }
+
+std::vector<float> Hd0815Processor::kitOf(int index) const
+{
+    std::vector<float> v((size_t)NKITPARAM);
+    if (index >= NFACTORY_KITS && index - NFACTORY_KITS < (int)userKits.size())
+        v = userKits[(size_t)(index - NFACTORY_KITS)].v;
+    else {
+        std::vector<float> all((size_t)NPARAM);
+        for (int p = 0; p < NPARAM; ++p)
+            all[(size_t)p] = paramDef(p).def;
+        applyKit(FACTORY_KITS[juce::jlimit(0, NFACTORY_KITS - 1, index)], all.data());
+        std::copy(all.begin(), all.begin() + NKITPARAM, v.begin());
+    }
+    v.resize((size_t)NKITPARAM, 0.0f);
+    return v;
+}
+
+void Hd0815Processor::setCurrentProgram(int index)
+{
+    if (index < 0 || index >= getNumPrograms())
+        return;
+    currentKit = index;
+    kitLoaded = kitOf(index);
+    for (int p = 0; p < NKITPARAM; ++p)
+        params[p]->setValueNotifyingHost(kitLoaded[(size_t)p]);
+}
+
+const juce::String Hd0815Processor::getProgramName(int index)
+{
+    if (index >= 0 && index < NFACTORY_KITS)
+        return FACTORY_KITS[index].name;
+    if (index >= NFACTORY_KITS && index - NFACTORY_KITS < (int)userKits.size())
+        return userKits[(size_t)(index - NFACTORY_KITS)].name;
+    return {};
+}
+
+bool Hd0815Processor::kitEdited()
+{
+    if ((int)kitLoaded.size() != NKITPARAM)
+        return false;
+    for (int p = 0; p < NKITPARAM; ++p)
+        if (std::fabs(params[p]->getValue() - kitLoaded[(size_t)p]) > 0.002f)
+            return true;
+    return false;
+}
+
+juce::File Hd0815Processor::kitFolder()
+{
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("HD-0815").getChildFile("Kits");
+}
+
+void Hd0815Processor::loadUserKits()
+{
+    userKits.clear();
+    auto files = kitFolder().findChildFiles(juce::File::findFiles, false, "*.hdkit");
+    files.sort();
+    for (auto &f : files) {
+        std::unique_ptr<juce::XmlElement> x(juce::XmlDocument::parse(f));
+        if (!x || !x->hasTagName("HD0815_KIT"))
+            continue;
+        UserKit k;
+        k.name = x->getStringAttribute("name", f.getFileNameWithoutExtension());
+        k.v.resize((size_t)NKITPARAM);
+        for (int p = 0; p < NKITPARAM; ++p)
+            k.v[(size_t)p] = (float)juce::jlimit(0.0, 1.0, x->getDoubleAttribute(paramDef(p).id, paramDef(p).def));
+        userKits.push_back(std::move(k));
+    }
+}
+
+int Hd0815Processor::saveKit(const juce::String &name)
+{
+    auto n = name.trim().isEmpty() ? juce::String("MY KIT") : name.trim().substring(0, 24);
+    juce::XmlElement x("HD0815_KIT");
+    x.setAttribute("name", n);
+    for (int p = 0; p < NKITPARAM; ++p)
+        x.setAttribute(paramDef(p).id, (double)params[p]->getValue());
+    auto dir = kitFolder();
+    if (!dir.createDirectory())
+        return -1;
+    auto f = dir.getChildFile(juce::File::createLegalFileName(n) + ".hdkit");
+    if (!x.writeTo(f))
+        return -1;
+    loadUserKits();
+    for (int i = 0; i < (int)userKits.size(); ++i)
+        if (userKits[(size_t)i].name == n) {
+            currentKit = NFACTORY_KITS + i;
+            kitLoaded = userKits[(size_t)i].v;
+            updateHostDisplay(ChangeDetails().withProgramChanged(true));
+            return NFACTORY_KITS + i;
+        }
+    return -1;
+}
+
+/* ------------------------------------------------------------------------------- the chain, recording */
+void Hd0815Processor::chainAppend(int pattern)
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    if ((int)chain.size() < 16)
+        chain.push_back(juce::jlimit(0, NPATTERN - 1, pattern));
+}
+
+void Hd0815Processor::chainClear()
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    chain.clear();
+}
+
+std::vector<int> Hd0815Processor::chainCopy() const
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    return chain;
+}
+
+void Hd0815Processor::recordKnob(int voice, int knob, float v)
+{
+    const int s = stepNow[juce::jlimit(0, NVOICE - 1, voice)].load();
+    if (s < 0 || s >= NSTEP || knob < 0 || knob >= NKNOB)
+        return;
+    const juce::SpinLock::ScopedLockType l(patLock);
+    engine->patterns[patternNow.load()].s[voice][s].lock[knob] = Step::enc(v);
+}
+
+/* a hit recorded (the sequencer running): on the step nearest to it, of the track as it plays now */
+void Hd0815Processor::recordHit(int voice, double ppq)
+{
+    Pattern &pat = engine->patterns[engine->activePattern()];
+    const Track &tk = pat.t[voice];
+    const double Mb = std::max(1, (int)pat.master) * 0.25;
+    const double d = 0.25 / SPEED[juce::jlimit(0, NSPEED - 1, (int)tk.speed)];
+    const long long c = (long long)std::floor(ppq / Mb);
+    long long j = (long long)std::floor((ppq - (double)c * Mb) / d + 0.5);
+    const long long per = (long long)std::ceil(Mb / d - 1e-9);
+    const bool next = j >= per;
+    Step &st = pat.s[voice][trackIndex(tk, next ? 0 : j, next ? c + 1 : c, voice)];
+    st.on = true;
+}
+
+bool Hd0815Processor::isBusesLayoutSupported(const BusesLayout &layouts) const
+{
+    auto o = layouts.getMainOutputChannelSet();
+    if (o != juce::AudioChannelSet::stereo() && o != juce::AudioChannelSet::mono())
+        return false;
+    for (int b = 1; b < layouts.outputBuses.size(); ++b) {
+        auto s = layouts.outputBuses[b];
+        if (!s.isDisabled() && s != juce::AudioChannelSet::stereo() && s != juce::AudioChannelSet::mono())
+            return false;
+    }
+    return layouts.inputBuses.isEmpty();
+}
+
+void Hd0815Processor::prepareToPlay(double sampleRate, int samplesPerBlock)
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    engine->prepare((float)sampleRate);          /* (the patterns stay) */
+    for (auto &b : voiceBuf)
+        b.assign((size_t)juce::jmax(512, samplesPerBlock), 0.0f);
+    internalPpq = 0.0;
+}
+
+Pattern Hd0815Processor::patternCopy(int i) const
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    return engine->patterns[juce::jlimit(0, NPATTERN - 1, i)];
+}
+
+void Hd0815Processor::setPattern(int i, const Pattern &p)
+{
+    const juce::SpinLock::ScopedLockType l(patLock);
+    engine->patterns[juce::jlimit(0, NPATTERN - 1, i)] = p;
+}
+
+void Hd0815Processor::hit(int voice, float vel)
+{
+    int a, n, b, m;
+    hitFifo.prepareToWrite(1, a, n, b, m);
+    if (n > 0) {
+        hits[(size_t)a] = {voice, vel};
+        hitFifo.finishedWrite(1);
+    }
+}
+
+void Hd0815Processor::handleMidi(const juce::MidiMessage &m)
+{
+    if (m.isController() && m.getControllerNumber() == 74) {
+        /* CC 74: every CUTOFF moved around its knob (64: where the knobs are) - the knobs stay free */
+        engine->live.cutoffShift = ((float)m.getControllerValue() - 64.0f) / 127.0f;
+        return;
+    }
+    if (!m.isNoteOn())
+        return;
+    for (int v = 0; v < NVOICE; ++v)
+        if (m.getNoteNumber() == VOICE_NOTE[v]) {
+            Hit h;
+            h.vel = (float)m.getVelocity() / 127.0f;
+            engine->play(v, h);
+            midiSeen = juce::Time::getMillisecondCounter() + 120;
+            if (recording.load() && engine->stepNow[v].load() >= 0)
+                recordHit(v, blockPpq);
+        }
+}
+
+void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int n = buffer.getNumSamples();
+    Engine &e = *engine;
+    for (int p = 0; p < NPARAM; ++p)
+        e.setParam(p, params[p]->getValue());
+
+    Transport t;
+    double bpm = bpmOf(params[P_TEMPO]->getValue());
+    bool hostPlay = false;
+    double hostPpq = 0.0;
+    if (auto *ph = getPlayHead())
+        if (auto pos = ph->getPosition()) {
+            if (auto b = pos->getBpm())
+                if (wrapperType != wrapperType_Standalone)
+                    bpm = *b;
+            hostPlay = pos->getIsPlaying();
+            if (auto q = pos->getPpqPosition())
+                hostPpq = *q;
+        }
+    if (wrapperType == wrapperType_Standalone || !followHost.load())
+        hostPlay = false;
+    if (resetReq.exchange(false))
+        internalPpq = 0.0;
+    if (hostPlay) {
+        t.playing = true;
+        t.ppq = hostPpq;
+        internalPlay.store(false);
+    } else if (internalPlay.load()) {
+        if (!engineWasInternal)
+            internalPpq = 0.0;
+        t.playing = true;
+        t.ppq = internalPpq;
+    }
+    engineWasInternal = !hostPlay && internalPlay.load();
+    t.bpm = bpm;
+    blockBpm = bpm;
+    hostPlaying.store(hostPlay);
+
+    e.live.mute = muteMask.load();
+    auto *mainL = buffer.getWritePointer(0);
+    auto *mainR = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
+    /* the voices' own outputs: into the scratch buffers, copied to their buses after */
+    const bool outs = getBusCount(false) > 1 && n <= (int)voiceBuf[0].size();
+    float *vo[NVOICE] = {};
+    if (outs)
+        for (int v = 0; v < NVOICE; ++v)
+            vo[v] = voiceBuf[v].data();
+    const double spb = t.bpm / 60.0 / getSampleRate();
+    const juce::SpinLock::ScopedTryLockType lock(patLock);
+    if (!lock.isLocked()) {
+        Transport idle;
+        e.process(mainL, mainR, n, idle, outs ? vo : nullptr);
+    } else {
+        {
+            const int cl = juce::jmin(16, (int)chain.size());
+            e.live.chainLen = cl;
+            for (int i = 0; i < cl; ++i)
+                e.live.chain[i] = chain[(size_t)i];
+        }
+        blockPpq = t.ppq;
+        {
+            int a, cnt, b, m2;
+            hitFifo.prepareToRead(hitFifo.getNumReady(), a, cnt, b, m2);
+            auto playKey = [&](const KeyHit &k) {
+                Hit h;
+                h.vel = k.vel;
+                e.play(k.voice, h);
+                if (recording.load() && t.playing)
+                    recordHit(k.voice, t.ppq);
+            };
+            for (int i = 0; i < cnt; ++i)
+                playKey(hits[(size_t)(a + i)]);
+            for (int i = 0; i < m2; ++i)
+                playKey(hits[(size_t)(b + i)]);
+            hitFifo.finishedRead(cnt + m2);
+        }
+        int at = 0;
+        auto run = [&](int from, int to) {
+            Transport seg = t;
+            seg.ppq = t.ppq + from * spb;
+            float *off[NVOICE] = {};
+            for (int v = 0; v < NVOICE; ++v)
+                off[v] = vo[v] ? vo[v] + from : nullptr;
+            e.process(mainL + from, mainR ? mainR + from : nullptr, to - from, seg, outs ? off : nullptr);
+        };
+        for (const auto meta : midi) {
+            int pos = juce::jlimit(0, n, meta.samplePosition);
+            if (pos > at) {
+                run(at, pos);
+                at = pos;
+            }
+            blockPpq = t.ppq + at * spb;
+            handleMidi(meta.getMessage());
+        }
+        if (at < n)
+            run(at, n);
+    }
+    if (t.playing && !hostPlay)
+        internalPpq += n * spb;
+    /* the voices' buses (each mono voice on both sides), the rest silent */
+    for (int bus = 1; bus < getBusCount(false); ++bus) {
+        auto ab = getBusBuffer(buffer, false, bus);
+        for (int c = 0; c < ab.getNumChannels(); ++c) {
+            if (outs && bus - 1 < NVOICE)
+                ab.copyFrom(c, 0, vo[bus - 1], n);
+            else
+                ab.clear(c, 0, n);
+        }
+    }
+    for (int v = 0; v < NVOICE; ++v) {
+        stepNow[v].store(t.playing ? e.stepNow[v].load() : -1);
+        meter[v].store(e.meter[v].load());
+        trigs[v].store(e.trigs[v].load());
+        for (int k = 0; k < NKNOB; ++k)
+            knobShown[v][k].store(e.knobNow(v, k));
+    }
+    patternNow.store(e.activePattern());
+    reduction.store(e.reduction.load());
+    lfoNow.store(e.lfoNow.load());
+}
+
+void Hd0815Processor::getStateInformation(juce::MemoryBlock &destData)
+{
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml(state.createXml());
+    juce::MemoryOutputStream pats;
+    pats.writeInt(1);
+    {
+        const juce::SpinLock::ScopedLockType l(patLock);
+        int cnt = 0;
+        for (int i = 0; i < NPATTERN; ++i)
+            cnt += engine->patterns[i].empty() && engine->patterns[i].name[0] == 0 ? 0 : 1;
+        pats.writeInt(cnt);
+        for (int i = 0; i < NPATTERN; ++i)
+            if (!(engine->patterns[i].empty() && engine->patterns[i].name[0] == 0)) {
+                pats.writeShort((short)i);
+                writePat(pats, engine->patterns[i]);
+            }
+    }
+    xml->setAttribute("patterns", pats.getMemoryBlock().toBase64Encoding());
+    juce::StringArray ch;
+    for (int p : chainCopy())
+        ch.add(juce::String(p));
+    xml->setAttribute("chain", ch.joinIntoString(","));
+    xml->setAttribute("mutes", (int)muteMask.load());
+    xml->setAttribute("kit", currentKit.load());
+    xml->setAttribute("uiScale", (double)uiScale.load());
+    xml->setAttribute("uiScaleSet", uiScaleSet.load());
+    copyXmlToBinary(*xml, destData);
+}
+
+void Hd0815Processor::setStateInformation(const void *data, int sizeInBytes)
+{
+    std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
+    if (!xml || !xml->hasTagName(apvts.state.getType()))
+        return;
+    juce::MemoryBlock mb;
+    if (mb.fromBase64Encoding(xml->getStringAttribute("patterns"))) {
+        juce::MemoryInputStream in(mb, false);
+        if (in.readInt() == 1) {
+            std::vector<Pattern> ps((size_t)NPATTERN);
+            int cnt = juce::jlimit(0, NPATTERN, in.readInt());
+            bool ok = true;
+            for (int k = 0; k < cnt && ok; ++k) {
+                int i = (int)in.readShort();
+                if (i < 0 || i >= NPATTERN || in.isExhausted())
+                    ok = false;
+                else
+                    readPat(in, ps[(size_t)i]);
+            }
+            if (ok) {
+                const juce::SpinLock::ScopedLockType l(patLock);
+                for (int i = 0; i < NPATTERN; ++i)
+                    engine->patterns[i] = ps[(size_t)i];
+            }
+        }
+    }
+    {
+        juce::StringArray ch;
+        ch.addTokens(xml->getStringAttribute("chain"), ",", "");
+        ch.removeEmptyStrings();
+        const juce::SpinLock::ScopedLockType l(patLock);
+        chain.clear();
+        for (auto &s : ch)
+            if ((int)chain.size() < 16)
+                chain.push_back(juce::jlimit(0, NPATTERN - 1, s.getIntValue()));
+    }
+    muteMask = (uint32_t)xml->getIntAttribute("mutes", 0) & 15u;
+    if (xml->hasAttribute("uiScale")) {
+        uiScale = (float)xml->getDoubleAttribute("uiScale", 0.75);
+        uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
+    }
+    int kit = xml->getIntAttribute("kit", 0);
+    for (auto *a : {"patterns", "chain", "mutes", "uiScale", "uiScaleSet", "kit"})
+        xml->removeAttribute(a);
+    apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    /* every parameter set to the value the project saved (also a switch the host left between its positions) */
+    for (int p = 0; p < NPARAM; ++p) {
+        auto node = apvts.state.getChildWithProperty("id", juce::String(paramDef(p).id));
+        if (node.isValid() && node.hasProperty("value")) {
+            float v = params[p]->convertTo0to1((float)(double)node.getProperty("value"));
+            if (std::fabs(params[p]->getValue() - v) > 1e-6f)
+                params[p]->setValueNotifyingHost(v);
+        }
+    }
+    currentKit = juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1), kit);
+    kitLoaded = kitOf(currentKit.load());
+}
+
+juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new Hd0815Processor(); }
