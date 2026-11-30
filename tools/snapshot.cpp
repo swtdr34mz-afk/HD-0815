@@ -1,0 +1,152 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (HD-0815) */
+/* A picture of the editor (a PNG), without a window: for checking the panel's drawing - and the plugin's basics on
+ * the way: it plays, its state (patterns, locks, chain) is saved and loaded again, the panel's keys do what they
+ * should, CC 74 leaves the CUTOFF knob where it is.
+ *   Hd0815Shot out.png [scale] */
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include "ui/Render.h"
+#include "ui/Art.h"
+
+using namespace pk;
+
+int main(int argc, char **argv)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::String out = argc > 1 ? argv[1] : "shot.png";
+    float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
+    if (argc > 3) {
+        /* a light scene (0..4) and HQ / SQ for the picture (the settings the editor reads) */
+        auto l = art::scene(std::atoi(argv[3]));
+        Hd0815Processor::remember({{"lightScene", (double)l.scene}, {"lampU", (double)l.u}, {"lampV", (double)l.v}, {"lightWarm", (double)l.warm},
+                                   {"lightHard", (double)l.hard}, {"lightCustom", 0.0}, {"hq", argc > 4 ? std::atof(argv[4]) : 1.0}});
+    }
+    int fails = 0;
+    auto check = [&](bool ok, const char *what) {
+        if (!ok) {
+            fails++;
+            std::printf("FAIL: %s\n", what);
+        }
+    };
+
+    Hd0815Processor proc;
+    proc.setPlayConfigDetails(0, 2, 48000.0, 512);
+    proc.prepareToPlay(48000.0, 512);
+    proc.setInternalPlay(true);
+    juce::AudioBuffer<float> buf(2, 512);
+    float peak = 0.0f;
+    const float cut0 = proc.param(vp(0, VK_CUTOFF))->getValue();
+    for (int b = 0; b < 300; b++) {
+        juce::MidiBuffer m;
+        if (b == 3)
+            m.addEvent(juce::MidiMessage::noteOn(10, 36, (juce::uint8)120), 7);
+        if (b == 5)
+            m.addEvent(juce::MidiMessage::controllerEvent(1, 74, 10), 0);
+        buf.clear();
+        proc.processBlock(buf, m);
+        peak = juce::jmax(peak, buf.getMagnitude(0, 512));
+    }
+    std::printf("processed: peak %.3f\n", peak);
+    check(peak > 0.05f && peak <= 1.0f, "it plays, bounded");
+    check(std::fabs(proc.param(vp(0, VK_CUTOFF))->getValue() - cut0) < 1e-6f, "CC 74 leaves the CUTOFF knob alone");
+
+    {
+        /* the state: a pattern with a lock, ratchets, odds, the chain - saved, loaded into a second plugin */
+        Hd0815Processor a;
+        auto p = a.patternCopy(17);
+        p.s[2][5].on = true;
+        p.s[2][5].rat = 3;
+        p.s[2][5].odds = 6;
+        p.s[2][5].lock[4] = Step::enc(0.25f);
+        p.t[2].dir = DIR_PP;
+        p.t[2].groove = GR_B;
+        p.master = 32;
+        a.setPattern(17, p);
+        a.chainAppend(17);
+        a.chainAppend(2);
+        a.param(vp(1, VK_ALGO))->setValueNotifyingHost(1.0f);
+        juce::MemoryBlock mb;
+        a.getStateInformation(mb);
+        Hd0815Processor b;
+        b.setStateInformation(mb.getData(), (int)mb.getSize());
+        auto q = b.patternCopy(17);
+        auto ch = b.chainCopy();
+        bool ok = q.s[2][5].rat == 3 && q.s[2][5].odds == 6 && std::fabs(Step::dec(q.s[2][5].lock[4]) - 0.25f) < 0.01f
+                  && q.t[2].dir == DIR_PP && q.t[2].groove == GR_B && q.master == 32 && ch.size() == 2 && ch[1] == 2
+                  && b.param(vp(1, VK_ALGO))->getValue() > 0.99f && std::strcmp(b.patternCopy(0).name, "STORM") == 0;
+        std::printf("state test: %s (%d bytes)\n", ok ? "passed" : "FAILED", (int)mb.getSize());
+        check(ok, "state saved and loaded");
+    }
+
+    /* the panel, used as a player would */
+    Hd0815Processor q;
+    q.setPlayConfigDetails(0, 2, 48000.0, 512);
+    q.prepareToPlay(48000.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> qe(q.createEditor());
+    auto &ed = dynamic_cast<Hd0815Editor &>(*qe);
+    auto &panel = ed.getPanel();
+    panel.poll();
+    const bool was = q.patternCopy(0).s[1][3].on;
+    panel.stepClicked(1, 3);
+    check(q.patternCopy(0).s[1][3].on != was, "a step key sets a step");
+    panel.fnClicked(hdui::Panel::F_LAST);
+    panel.stepClicked(1, 11);
+    check(q.patternCopy(0).t[1].last == 12, "LAST + step 12");
+    panel.fnClicked(hdui::Panel::F_LAST);
+    panel.fnClicked(hdui::Panel::F_SPEED);
+    panel.stepClicked(3, 6);
+    check(q.patternCopy(0).t[3].speed == 6, "SPEED + step 7: x2");
+    panel.fnClicked(hdui::Panel::F_SPEED);
+    panel.fnClicked(hdui::Panel::F_RATCHET);
+    panel.stepClicked(0, 2);
+    panel.stepClicked(0, 2);
+    check(q.patternCopy(0).s[0][2].rat == 3, "RATCHET twice: x3");
+    panel.fnClicked(hdui::Panel::F_RATCHET);
+    panel.fnClicked(hdui::Panel::F_PROB);
+    panel.stepClicked(0, 2);
+    panel.stepClicked(0, 2);
+    panel.stepClicked(0, 2);
+    check(q.patternCopy(0).s[0][2].odds == 11, "PROB three times: 50 %");
+    panel.fnClicked(hdui::Panel::F_PROB);
+    panel.fnClicked(hdui::Panel::F_MOD);
+    panel.stepClicked(2, 4);
+    panel.stepClicked(2, 13);
+    check(stepOf(vp(2, VK_MODDST), q.param(vp(2, VK_MODDST))->getValue()) == 5, "MOD + step 5: CUTOFF");
+    check(stepOf(vp(2, VK_MODAMT), q.param(vp(2, VK_MODAMT))->getValue()) == 6, "MOD + step 14: 60 %");
+    panel.fnClicked(hdui::Panel::F_MOD);
+    panel.stepDoubleClicked(2, 8);
+    check(panel.lockVoice() == 2 && q.patternCopy(0).s[2][8].on, "a double click: the step locked");
+    panel.stepClicked(2, 8);
+    check(panel.lockVoice() < 0, "a click on it again ends the lock");
+    panel.fnClicked(hdui::Panel::F_PATTERN);
+    panel.setShift(true);
+    panel.stepClicked(0, 3);
+    check(q.chainCopy().size() == 1 && q.chainCopy()[0] == 3, "SHIFT + a pattern slot: chained");
+    panel.fnClicked(hdui::Panel::F_PATTERN);
+    panel.poll();
+
+    /* the picture */
+    q.setInternalPlay(true);
+    for (int b = 0; b < 40; b++) {
+        juce::MidiBuffer m;
+        buf.clear();
+        q.processBlock(buf, m);
+    }
+    panel.poll();
+    ed.setSize(hdui::Panel::W, hdui::Panel::H + hdui::Bar::H);
+    const float s0 = (float)ed.getWidth() / (float)hdui::Panel::W;
+    const int w = (int)std::lround(hdui::Panel::W * scale), h = (int)std::lround((hdui::Panel::H + hdui::Bar::H) * scale);
+    juce::Image img(juce::Image::RGB, w, h, true);
+    {
+        juce::Graphics g(img);
+        g.addTransform(juce::AffineTransform::scale(scale / s0));
+        ed.paintEntireComponent(g, true);
+    }
+    juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
+    f.deleteFile();
+    juce::FileOutputStream os(f);
+    juce::PNGImageFormat().writeImageToStream(img, os);
+    std::printf("%s: %dx%d, %d UI fails\n", out.toRawUTF8(), w, h, fails);
+    return fails ? 1 : 0;
+}
