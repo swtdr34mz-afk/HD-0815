@@ -79,7 +79,7 @@ set(HD0815_SOURCES
     dsp/Params.cpp
     dsp/Presets.cpp)
 target_sources(Hd0815 PRIVATE ${HD0815_SOURCES})
-target_include_directories(Hd0815 PRIVATE dsp src)
+target_include_directories(Hd0815 PRIVATE dsp src swtd-drag)
 
 target_compile_definitions(Hd0815 PUBLIC
     JUCE_WEB_BROWSER=0
@@ -104,7 +104,7 @@ option(HD0815_SNAPSHOT "build Hd0815Shot, the editor's picture" OFF)
 if(HD0815_SNAPSHOT)
     juce_add_console_app(Hd0815Shot PRODUCT_NAME "Hd0815Shot")
     target_sources(Hd0815Shot PRIVATE tools/snapshot.cpp ${HD0815_SOURCES})
-    target_include_directories(Hd0815Shot PRIVATE dsp src)
+    target_include_directories(Hd0815Shot PRIVATE dsp src swtd-drag)
     target_compile_definitions(Hd0815Shot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(Hd0815Shot PRIVATE Hd0815Data juce::juce_audio_utils juce::juce_recommended_config_flags)
@@ -116,7 +116,7 @@ option(HD0815_FILM "build Hd0815Film, the teaser's frames and sound" OFF)
 if(HD0815_FILM)
     juce_add_console_app(Hd0815Film PRODUCT_NAME "Hd0815Film")
     target_sources(Hd0815Film PRIVATE tools/film.cpp ${HD0815_SOURCES})
-    target_include_directories(Hd0815Film PRIVATE dsp src)
+    target_include_directories(Hd0815Film PRIVATE dsp src swtd-drag)
     target_compile_definitions(Hd0815Film PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(Hd0815Film PRIVATE Hd0815Data juce::juce_audio_utils juce::juce_audio_formats juce::juce_recommended_config_flags)

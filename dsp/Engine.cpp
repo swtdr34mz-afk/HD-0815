@@ -297,6 +297,8 @@ void Engine::process(float *L, float *R, int n, const Transport &t, float *const
                 h.vel = x.vel;
                 voice[x.voice].trigger(h, kn[x.voice]);
                 trigs[x.voice].fetch_add(1, std::memory_order_relaxed);
+                if (log)
+                    log->push_back({logPos + s, (int)x.voice, x.vel});
             }
         }
         float sum = 0.0f, send = 0.0f;
@@ -327,5 +329,6 @@ void Engine::process(float *L, float *R, int n, const Transport &t, float *const
     for (int v = 0; v < NVOICE; ++v)
         meter[v].store(lvl[v]);
     reduction.store(comp.reductionDb());
+    logPos += n;
 }
 } // namespace pk

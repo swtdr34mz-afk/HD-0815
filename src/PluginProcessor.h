@@ -9,6 +9,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
+#include "SwtdDrag.h"
 
 class Hd0815Processor : public juce::AudioProcessor
 {
@@ -81,6 +82,11 @@ public:
     std::atomic<float> knobShown[pk::NVOICE][pk::NKNOB];
     std::atomic<float> reduction{0.0f}, lfoNow{0.0f};
     std::atomic<bool> hostPlaying{false};
+
+    /* the pattern chosen, rendered offline (with the knobs as they are, at the tempo) for dragging into the DAW:
+     * its audio and its notes (swtd-drag/). On the message thread. */
+    bool dragTake(swtd::drag::Take &t);
+    std::atomic<double> lastBpm{125.0};
 
     /* the patterns: read and written under the lock (the panel edits them, the audio thread plays them) */
     pk::Pattern patternCopy(int i) const;

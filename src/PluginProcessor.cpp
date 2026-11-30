@@ -341,6 +341,53 @@ void Hd0815Processor::handleMidi(const juce::MidiMessage &m)
         }
 }
 
+bool Hd0815Processor::dragTake(swtd::drag::Take &t)
+{
+    /* the tempo: the host's (as last seen) - or the knob's in the standalone app */
+    double bpm = lastBpm.load();
+    if (bpm < 20.0 || bpm > 420.0)
+        bpm = bpmOf(params[P_TEMPO]->getValue());
+    const int pat = stepOf(P_PATTERN, params[P_PATTERN]->getValue());
+    const Pattern pc = patternCopy(pat);
+    auto e = std::make_unique<Engine>();
+    t.sampleRate = getSampleRate() > 8000.0 ? getSampleRate() : 48000.0;
+    e->prepare((float)t.sampleRate);
+    for (int p = 0; p < NPARAM; ++p)
+        e->setParam(p, params[p]->getValue());
+    e->patterns[pat] = pc;
+    e->live.mute = muteMask.load();
+    t.bpm = bpm;
+    /* one pass: the master length (in sixteenths) - after it every track starts again */
+    t.beats = std::max(1, (int)pc.master) * 0.25;
+    t.name = juce::String(pc.name).trim();
+    if (t.name.isEmpty())
+        t.name = "Pattern " + juce::String(pat + 1);
+    t.channel = 10;
+    std::vector<Engine::Logged> hits;
+    e->log = &hits;
+    Transport tr;
+    tr.playing = true;
+    tr.bpm = bpm;
+    const double spb = bpm / 60.0 / t.sampleRate;
+    swtd::drag::renderLoop(t, [&](float *L, float *R, int n) {
+        e->process(L, R, n, tr);
+        tr.ppq += n * spb;
+    });
+    /* the notes of the pass kept (the second) */
+    const long long len = t.audio.getNumSamples();
+    for (const auto &h : hits) {
+        if (h.at < len || h.at >= 2 * len || h.voice < 0 || h.voice >= NVOICE)
+            continue;
+        swtd::drag::Note n;
+        n.beat = (double)(h.at - len) * spb;
+        n.note = VOICE_NOTE[h.voice];
+        n.vel = juce::jlimit(1, 127, (int)std::lround(h.vel * 127.0f));
+        n.len = 0.0625;
+        t.notes.push_back(n);
+    }
+    return true;
+}
+
 void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &midi)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -379,6 +426,7 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     engineWasInternal = !hostPlay && internalPlay.load();
     t.bpm = bpm;
     blockBpm = bpm;
+    lastBpm.store(bpm);
     hostPlaying.store(hostPlay);
 
     e.live.mute = muteMask.load();

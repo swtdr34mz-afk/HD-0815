@@ -571,6 +571,19 @@ Panel::Panel(Hd0815Processor &p) : proc(p)
 {
     setSize(W, H);
     build();
+    /* WAV / MIDI under the compressor: pressed they render the pattern, dragged it goes into the DAW (swtd-drag/) */
+    auto make = [this](swtd::drag::Take &t) { return proc.dragTake(t); };
+    dragWav = std::make_unique<swtd::drag::Key>(swtd::drag::Key::WAV, "HD-0815", make);
+    dragMidi = std::make_unique<swtd::drag::Key>(swtd::drag::Key::MIDI, "HD-0815", make);
+    for (auto *k : {dragWav.get(), dragMidi.get()}) {
+        k->body = juce::Colour(0xff3b3b3d);
+        k->text = juce::Colour(0xffeceae4);
+        k->lit = juce::Colour(0xffff4a36);
+        k->fontFn = [](float h) { return font(h, true); };
+        addAndMakeVisible(*k);
+    }
+    dragWav->setBounds(1112, 462, 76, 26);
+    dragMidi->setBounds(1196, 462, 76, 26);
     snap = proc.patternCopy(shownPattern());
     poll();
     startTimerHz(30);

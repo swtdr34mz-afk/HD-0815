@@ -4,6 +4,10 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.2.0
+New: drag the pattern into your DAW. Under the compressor are two keys, WAV and MIDI: grab one and drop it on a track. WAV is the pattern as you hear it (your sounds, knobs, mutes and tempo), exactly one pattern long and seamless when looped; MIDI is its notes (the MIDI notes the voices play on, 36..39; velocity from the step)
+The dragged files are kept in your Music folder under HD-0815/Drags
+
 ## 0.1.0
 The first version. A 4-voice drum and drone synthesizer in the spirit of the Erica Synths Pērkons HD-01:
 - Four voices, three engines each with three modes (36 sounds): fold drum, wavetable drum, resonant BD, complex FM drum, resonant snare, slap, Karplus-Strong string tom, noise hat, metal, sample hats
