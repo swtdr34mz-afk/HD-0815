@@ -110,3 +110,14 @@ if(HD0815_SNAPSHOT)
     target_link_libraries(Hd0815Shot PRIVATE Hd0815Data juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()
 
+
+# the teaser, filmed by the plugin itself (tools/film.cpp; tools/edit_teaser.py cuts it): -DHD0815_FILM=ON
+option(HD0815_FILM "build Hd0815Film, the teaser's frames and sound" OFF)
+if(HD0815_FILM)
+    juce_add_console_app(Hd0815Film PRODUCT_NAME "Hd0815Film")
+    target_sources(Hd0815Film PRIVATE tools/film.cpp ${HD0815_SOURCES})
+    target_include_directories(Hd0815Film PRIVATE dsp src)
+    target_compile_definitions(Hd0815Film PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+        JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
+    target_link_libraries(Hd0815Film PRIVATE Hd0815Data juce::juce_audio_utils juce::juce_audio_formats juce::juce_recommended_config_flags)
+endif()
