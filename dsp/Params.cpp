@@ -7,17 +7,17 @@
 
 namespace pk
 {
-const char *const VOICE_NAME[NVOICE] = {"Voice 1", "Voice 2", "Voice 3", "Voice 4"};
+const char *const VOICE_NAME[NVOICE] = {"THUNDER", "RUMBLE", "CRACK", "HISS"};
 const int VOICE_NOTE[NVOICE] = {36, 37, 38, 39};
-const char *const KNOB_NAME[NKNOB] = {"TUNE", "DECAY", "PARAM 1", "PARAM 2", "CUTOFF", "DRIVE", "FX SEND", "LEVEL"};
+const char *const KNOB_NAME[NKNOB] = {"PITCH", "DECAY", "SHAPE A", "SHAPE B", "TONE", "DIRT", "ECHO", "LEVEL"};
 const char *const LFO_WAVE_NAME[7] = {"SINE", "RAMP", "TRI", "PULSE", "2xDECAY", "SAW", "RANDOM"};
 
 /* the engines: voice 1 the kicks, 2 drums/toms/synth, 3 snares/claps/toms, 4 noise, hats, metal */
 const char *const ALGO_NAME[NVOICE][3] = {
-    {"FOLD DRUM", "WAVETABLE DRUM", "RESONANT BD"},
-    {"FOLD DRUM", "WAVETABLE DRUM", "COMPLEX DRUM"},
-    {"RESONANT SNARE", "SLAP", "STRING TOM"},
-    {"NOISE HAT", "METAL", "SAMPLE HATS"},
+    {"FOLDER", "WAVES", "BOOM"},
+    {"FOLDER", "WAVES", "FM"},
+    {"SNAP", "SLAP", "STRING"},
+    {"HISS", "METAL", "TAPE"},
 };
 const char *const MODE_NAME[NVOICE][3][3] = {
     {{"CLEAN", "NOISE", "PULSE"}, {"TABLE 1", "TABLE 2", "TABLE 3"}, {"PURE", "FM", "GROWL"}},
@@ -41,6 +41,7 @@ const char *const P2_NAME[NVOICE][3] = {
 namespace
 {
 const char *const C_ALGO[] = {"1", "2", "3"};
+const char *const C_FLAV[] = {"A", "B", "C"};
 const char *const C_VCF[] = {"LP", "BP", "HP"};
 
 struct Table {
@@ -49,10 +50,10 @@ struct Table {
     {
         static const char *const vid[NVK] = {"algo", "mode", "vcf", "tune", "decay", "p1", "p2", "cutoff",
                                              "drive", "send", "level", "moddst", "modamt"};
-        static const char *const vnm[NVK] = {"Algo", "Mode", "VCF", "Tune", "Decay", "Param 1", "Param 2",
-                                             "Cutoff", "Drive", "FX Send", "Level", "LFO Dest", "LFO Depth"};
-        static const char *const vlb[NVK] = {"ALGO", "MODE", "VCF", "TUNE", "DECAY", "PARAM 1", "PARAM 2",
-                                             "CUTOFF", "DRIVE", "FX SEND", "LEVEL", "MOD DEST", "MOD DEPTH"};
+        static const char *const vnm[NVK] = {"Engine", "Flavor", "Filter", "Pitch", "Decay", "Shape A", "Shape B",
+                                             "Tone", "Dirt", "Echo", "Level", "Wobble To", "Wobble Depth"};
+        static const char *const vlb[NVK] = {"ENGINE", "FLAVOR", "FILTER", "PITCH", "DECAY", "SHAPE A", "SHAPE B",
+                                             "TONE", "DIRT", "ECHO", "LEVEL", "WOBBLE TO", "WOBBLE DEPTH"};
         /* the starting kit: a kick, a low drum, a snare, a hat */
         static const float tune[NVOICE] = {0.30f, 0.45f, 0.50f, 0.60f};
         static const float dec[NVOICE] = {0.45f, 0.35f, 0.35f, 0.25f};
@@ -62,12 +63,13 @@ struct Table {
             for (int k = 0; k < NVK; ++k) {
                 ParamDef &p = d[vp(v, k)];
                 std::snprintf(p.id, sizeof p.id, "v%d_%s", v + 1, vid[k]);
-                std::snprintf(p.name, sizeof p.name, "V%d %s", v + 1, vnm[k]);
+                static const char *const LN[NVOICE] = {"Thunder", "Rumble", "Crack", "Hiss"};
+                std::snprintf(p.name, sizeof p.name, "%d %s %s", v + 1, LN[v], vnm[k]);
                 std::snprintf(p.label, sizeof p.label, "%s", vlb[k]);
                 p.kind = K_PCT, p.steps = 0, p.choices = nullptr, p.def = 0.5f;
                 switch (k) {
                 case VK_ALGO: p.kind = K_CHOICE, p.steps = 3, p.choices = C_ALGO, p.def = 0.0f; break;
-                case VK_MODE: p.kind = K_CHOICE, p.steps = 3, p.choices = C_ALGO, p.def = 0.0f; break;
+                case VK_MODE: p.kind = K_CHOICE, p.steps = 3, p.choices = C_FLAV, p.def = 0.0f; break;
                 case VK_VCF: p.kind = K_CHOICE, p.steps = 3, p.choices = C_VCF, p.def = vcf[v]; break;
                 case VK_TUNE: p.kind = K_TUNE, p.def = tune[v]; break;
                 case VK_DECAY: p.def = dec[v]; break;
@@ -90,17 +92,17 @@ struct Table {
             std::snprintf(p.label, sizeof p.label, "%s", lb);
             p.def = def, p.kind = kd, p.steps = st, p.choices = ch;
         };
-        m(P_DLY_TIME, "dly_time", "Delay Time", "TIME", 0.45f, K_MS);
-        m(P_DLY_FB, "dly_fb", "Delay Feedback", "FEEDBACK", 0.35f, K_PCT);
-        m(P_DLY_SYNC, "dly_sync", "Delay Sync", "SYNC", 0.0f, K_ONOFF, 2);
-        m(P_LFO_RATE, "lfo_rate", "LFO Rate", "RATE", 0.40f, K_HZ);
-        m(P_LFO_WAVE, "lfo_wave", "LFO Waveform", "WAVE", 0.0f, K_CHOICE, 7, LFO_WAVE_NAME);
-        m(P_LFO_SYNC, "lfo_sync", "LFO Sync", "SYNC", 0.0f, K_ONOFF, 2);
-        m(P_MODLVL, "modlvl", "Mod Level", "MOD LVL", 1.0f, K_PCT);
-        m(P_CO_THRESH, "co_thresh", "Compressor Threshold", "THRESHOLD", 0.70f, K_PCT);
-        m(P_CO_RELEASE, "co_release", "Compressor Release", "RELEASE", 0.40f, K_PCT);
-        m(P_CO_AMOUNT, "co_amount", "Compressor Amount", "COMP", 0.0f, K_PCT);
-        m(P_CO_GAIN, "co_gain", "Compressor Gain", "GAIN", 0.0f, K_PCT);
+        m(P_DLY_TIME, "dly_time", "Echo Time", "TIME", 0.45f, K_MS);
+        m(P_DLY_FB, "dly_fb", "Echo Repeats", "REPEATS", 0.35f, K_PCT);
+        m(P_DLY_SYNC, "dly_sync", "Echo Sync", "SYNC", 0.0f, K_ONOFF, 2);
+        m(P_LFO_RATE, "lfo_rate", "Wobble Rate", "RATE", 0.40f, K_HZ);
+        m(P_LFO_WAVE, "lfo_wave", "Wobble Shape", "SHAPE", 0.0f, K_CHOICE, 7, LFO_WAVE_NAME);
+        m(P_LFO_SYNC, "lfo_sync", "Wobble Sync", "SYNC", 0.0f, K_ONOFF, 2);
+        m(P_MODLVL, "modlvl", "Wobble Depth", "DEPTH", 1.0f, K_PCT);
+        m(P_CO_THRESH, "co_thresh", "Squash Threshold", "THRESH", 0.70f, K_PCT);
+        m(P_CO_RELEASE, "co_release", "Squash Release", "RELEASE", 0.40f, K_PCT);
+        m(P_CO_AMOUNT, "co_amount", "Squash Amount", "AMOUNT", 0.0f, K_PCT);
+        m(P_CO_GAIN, "co_gain", "Squash Makeup", "MAKEUP", 0.0f, K_PCT);
         m(P_VOLUME, "volume", "Master Volume", "VOLUME", 0.7071f, K_DB);
         m(P_TEMPO, "tempo", "Tempo (internal)", "TEMPO", (125.0f - 20.0f) / 400.0f, K_BPM);
         m(P_PATTERN, "pattern", "Pattern", "PATTERN", 0.0f, K_PATTERN, NPATTERN);

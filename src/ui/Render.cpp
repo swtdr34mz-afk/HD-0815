@@ -2,6 +2,10 @@
  * Copyright (C) 2026 swtdr34mz (HD-0815) */
 #include "Render.h"
 #include <cmath>
+#include <atomic>
+#include <functional>
+#include <thread>
+#include <vector>
 
 namespace dfui
 {
@@ -1162,6 +1166,245 @@ juce::Image renderPad(float w, float h, uint32_t seed, float sc, float glow)
                 put(bd, x, y, r / 4.0f / al, g / 4.0f / al, b / 4.0f / al, al);
             }
         }
+    return img;
+}
+
+/* rows on all the cores (each row its own: the picture the same however many there are) */
+static void glowRows(int H, const std::function<void(int)> &row)
+{
+    std::atomic<int> next{0};
+    auto work = [&] { for (int y; (y = next.fetch_add(1)) < H;) row(y); };
+    unsigned n = juce::jlimit(1u, 8u, std::thread::hardware_concurrency());
+    std::vector<std::thread> pool;
+    for (unsigned i = 1; i < n; i++)
+        pool.emplace_back(work);
+    work();
+    for (auto &t : pool)
+        t.join();
+}
+
+/* a backlit step key (HEXENKESSEL's): frosted acrylic in a dark brushed bezel, an LED of `colour` behind it */
+juce::Image renderGlowKey(float w, float h, uint32_t seed, float sc, juce::Colour colour, float glow, float pressed)
+{
+    const float m = shadowMargin(h);
+    const int SW = juce::jmax(4, (int)std::ceil((w + 2 * m) * sc)), SH = juce::jmax(4, (int)std::ceil((h + 2 * m) * sc));
+    juce::Image img(juce::Image::ARGB, SW, SH, true);
+    juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
+    const float cx = (float)SW * 0.5f, cy = (float)SH * 0.5f;
+    const float hw = w * 0.5f, hh = h * 0.5f;
+    const float bez = 3.2f, bezR = 5.5f, capR = 3.2f;
+    const float lr = colour.getFloatRed(), lg = colour.getFloatGreen(), lb = colour.getFloatBlue();
+    Rng rnd(seed);
+    const float tone = rnd.range(-0.012f, 0.012f), hot = rnd.range(-0.12f, 0.12f), wear = rnd.range(0.0f, 1.0f);
+    glowRows(SH, [&](int y) {
+        for (int x = 0; x < SW; x++) {
+            float r = 0, g = 0, b = 0, a = 0;
+            for (int sy = 0; sy < 2; sy++)
+                for (int sx = 0; sx < 2; sx++) {
+                    float px = ((float)x + 0.25f + 0.5f * (float)sx - cx) / sc, py = ((float)y + 0.25f + 0.5f * (float)sy - cy) / sc;
+                    float dOut = boxDist(px, py, hw, hh, bezR);
+                    if (dOut > 0.0f) {
+                        /* the panel round it: the bezel's shadow, and the LED's light spilling onto the paint */
+                        float sh = boxShadow(px, py, hw, hh, bezR, 0.8f, 1.6f, 4.0f, 0.42f);
+                        float e = glow * 0.55f * std::exp(-dOut * 0.45f);
+                        float al = juce::jmax(sh, e);
+                        if (al > 0.0f) {
+                            float k = e / al;
+                            r += lr * k * al;
+                            g += lg * k * al;
+                            b += lb * k * al;
+                            a += al;
+                        }
+                        continue;
+                    }
+                    float dCap = boxDist(px, py, hw - bez, hh - bez, capR);
+                    if (dCap > 0.0f) {
+                        /* the bezel: dark brushed metal, rounded over, its inner lip catching the LED */
+                        float t = dCap / bez;                                  /* 0 inside edge .. 1 outside */
+                        float ang = (t - 0.5f) * 2.2f;
+                        float ex = px - juce::jlimit(-hw + bez, hw - bez, px), ey = py - juce::jlimit(-hh + bez, hh - bez, py);
+                        float el = std::sqrt(ex * ex + ey * ey) + 1e-4f;
+                        V3 n = norm3({std::sin(ang) * ex / el, std::sin(ang) * ey / el, std::cos(ang)});
+                        float brush = (fbm(px * 0.15f, py * 6.0f, seed + 3u, 2) - 0.5f) * 0.05f;
+                        float diff = juce::jmax(0.0f, dot3(n, L));
+                        float spec = 0.35f * std::pow(juce::jmax(0.0f, dot3(n, H)), 30.0f) + 0.22f * std::pow(juce::jmax(0.0f, dot3(n, HL)), 60.0f);
+                        float v = 0.075f + 0.11f * diff + brush + spec;
+                        float lip = glow * 0.5f * (1.0f - smooth(0.0f, 0.45f, t));
+                        r += v * 1.02f + lr * lip;
+                        g += v + lg * lip;
+                        b += v * 0.97f + lb * lip;
+                        a += 1.0f;
+                        continue;
+                    }
+                    /* the cap: frosted acrylic, a gentle dome; lit from within - the colour strongest at the
+                     * edges (the light pipes), a hot spot over the LED, a glossy top with the lamp in it */
+                    float in = -dCap;
+                    float qx = px / (hw - bez), qy = (py - 1.5f) / (hh - bez);
+                    float dome = 1.0f - 0.5f * (qx * qx + qy * qy);
+                    V3 n = norm3({-qx * 0.35f, -qy * 0.35f, 1.0f});
+                    float frost = fbm(px * 2.2f, py * 2.2f, seed + 7u, 2) - 0.5f;
+                    float core = std::exp(-((px - hot * hw) * (px - hot * hw) / (hw * hw * 0.5f) + (py + 0.25f * hh) * (py + 0.25f * hh) / (hh * hh * 0.45f)));
+                    float edge = 1.0f - smooth(0.0f, 4.0f, in);
+                    float lit = glow * (0.55f + 0.35f * core + 0.25f * edge) * (1.0f + 0.12f * frost);
+                    float diff = juce::jmax(0.0f, dot3(n, L));
+                    /* unlit: smoky, a warm dark grey you can see a little into */
+                    float base = (0.085f + tone) * (0.75f + 0.35f * diff) * (0.95f + 0.1f * dome) + 0.015f * frost;
+                    float cr = base + lr * lit, cg = base * 0.97f + lg * lit, cb = base * 0.93f + lb * lit;
+                    /* the LED's hottest point turns towards white */
+                    float white = glow * glow * 0.45f * core;
+                    cr += (1.0f - cr) * white * 0.6f;
+                    cg += (1.0f - cg) * white * 0.5f;
+                    cb += (1.0f - cb) * white * 0.35f;
+                    /* the gloss: the lamp's soft square in the upper right, a fine rim of light, dulled where played */
+                    float gloss = (0.10f - 0.05f * wear) * std::pow(juce::jmax(0.0f, dot3(n, HL)), 14.0f)
+                                + 0.05f * std::pow(juce::jmax(0.0f, dot3(n, H)), 10.0f);
+                    float rimHi = 0.08f * (1.0f - smooth(0.0f, 0.8f, in)) * (py < 0.0f ? 1.0f : 0.35f);
+                    float dark = 1.0f - 0.25f * pressed;
+                    r += (cr + gloss + rimHi) * dark;
+                    g += (cg + gloss + rimHi) * dark;
+                    b += (cb + gloss + rimHi) * dark;
+                    a += 1.0f;
+                }
+            if (a > 0.0f) {
+                float al = a / 4.0f;
+                put(bd, x, y, juce::jmin(1.0f, r / 4.0f / al), juce::jmin(1.0f, g / 4.0f / al), juce::jmin(1.0f, b / 4.0f / al), al);
+            }
+        }
+    });
+    return img;
+}
+
+/* a Prophet-6 style key (PROBLEM 6's keycap, rendered): a matte ABS cap in a black opening, its flat top and
+ * the front face below it seen from a little above, a round LED lens set into the top. Each its own: a shade
+ * apart, polished where played, now and then a fine scratch. grey: the light grey program key. */
+juce::Image renderP6Key(float w, float h, uint32_t seed, float sc, juce::Colour colour, float glow, float pressed, bool grey)
+{
+    const float m = shadowMargin(h);
+    const int SW = juce::jmax(4, (int)std::ceil((w + 2 * m) * sc)), SH = juce::jmax(4, (int)std::ceil((h + 2 * m) * sc));
+    juce::Image img(juce::Image::ARGB, SW, SH, true);
+    juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
+    const float cx = (float)SW * 0.5f, cy = (float)SH * 0.5f;
+    const float gap = 2.6f;
+    const float hw = w * 0.5f - gap, hh = h * 0.5f - gap;          /* the cap's half sizes */
+    const float wellR = 3.6f, capR = 2.4f;
+    const float lr = colour.getFloatRed(), lgc = colour.getFloatGreen(), lb = colour.getFloatBlue();
+    Rng rnd(seed);
+    const float tone = rnd.range(-0.010f, 0.010f), warm = rnd.range(-0.004f, 0.006f), wear = rnd.range(0.2f, 1.0f);
+    const bool scratch = rnd.next() < 0.35f;
+    const float scA = rnd.range(-0.6f, 0.6f), scX = rnd.range(-0.5f, 0.5f) * hw, scY = rnd.range(0.1f, 0.6f), scL = rnd.range(3.0f, 7.0f);
+    const float push = pressed * 1.1f;                              /* the cap goes down: it shows less front */
+    const float capTop = -hh + push, capBot = hh;
+    const float split = capTop + (capBot - capTop) * (0.66f + 0.05f * pressed);
+    const float ledR = juce::jmin(hw * 0.20f, 3.3f);
+    const float ledX = 0.0f, ledY = capTop + (split - capTop) * 0.40f;
+    const float alb = grey ? 0.50f : 0.115f;
+    const V3 nTop = norm3({0.0f, -0.06f, 1.0f}), nFront = norm3({0.0f, 0.78f, 0.62f});
+    glowRows(SH, [&](int y) {
+        for (int x = 0; x < SW; x++) {
+            float r = 0, g = 0, b = 0, a = 0;
+            for (int sy = 0; sy < 2; sy++)
+                for (int sx = 0; sx < 2; sx++) {
+                    float px = ((float)x + 0.25f + 0.5f * (float)sx - cx) / sc, py = ((float)y + 0.25f + 0.5f * (float)sy - cy) / sc;
+                    float dWell = boxDist(px, py, hw + gap, hh + gap, wellR);
+                    if (dWell > 0.0f) {
+                        /* the panel: the cut edge of the opening, lit along its lower lip, a breath of shadow above */
+                        float lip = (1.0f - smooth(0.0f, 0.9f, dWell)) * (py > 0.0f ? 0.30f : 0.0f);
+                        float sh = (1.0f - smooth(0.0f, 1.6f, dWell)) * (py < 0.0f ? 0.22f : 0.08f);
+                        float spill = glow * 0.10f * std::exp(-dWell * 0.6f);
+                        if (lip > 0.0f) { r += lip; g += lip; b += lip * 0.98f; a += lip; }
+                        else if (sh > 0.0f || spill > 0.0f) {
+                            float al = juce::jmax(sh, spill), k = spill / juce::jmax(1e-4f, al);
+                            r += lr * k * al; g += lgc * k * al; b += lb * k * al; a += al;
+                        }
+                        continue;
+                    }
+                    float dCap = boxDist(px, py - push * 0.5f, hw, hh - push * 0.5f, capR);
+                    if (dCap > 0.0f) {
+                        /* the opening: black, the cap's shadow deepest under its upper left, the LED faint in it */
+                        float d = juce::jmin(dCap, gap) / gap;
+                        float v = 0.012f + 0.03f * d * (py > 0.0f ? 1.0f : 0.4f);
+                        float e = glow * 0.06f * (1.0f - d);
+                        r += v + lr * e; g += v + lgc * e; b += v * 1.05f + lb * e;
+                        a += 1.0f;
+                        continue;
+                    }
+                    float in = -dCap;
+                    /* the faces: the top, the rounded edge into the front, the front; every edge eased over */
+                    V3 n;
+                    const float re = 1.6f;
+                    if (py < split - re) n = nTop;
+                    else if (py < split + re) {
+                        float t = smooth(split - re, split + re, py);
+                        n = norm3({0.0f, nTop.y + (nFront.y - nTop.y) * t, nTop.z + (nFront.z - nTop.z) * t + 0.25f * std::sin(t * 3.1416f)});
+                    } else n = nFront;
+                    if (in < 1.4f) {                              /* the side edges round off */
+                        float ex = px - juce::jlimit(-hw + capR, hw - capR, px), ey = (py - push * 0.5f) - juce::jlimit(-(hh - push * 0.5f) + capR, (hh - push * 0.5f) - capR, py - push * 0.5f);
+                        float el = std::sqrt(ex * ex + ey * ey);
+                        if (el < 1e-3f) { ex = px < 0 ? -1.0f : 1.0f; ey = 0.0f; el = 1.0f; }
+                        if (std::fabs(px) > hw - 1.4f && std::fabs(ex) < 1e-3f) { ex = px < 0 ? -1.0f : 1.0f; el = 1.0f; }
+                        float k = (1.0f - in / 1.4f) * 0.9f;
+                        n = norm3({n.x + ex / el * k, n.y + ey / el * k, n.z});
+                    }
+                    bool top = py < split;
+                    float grain = fbm(px * 3.1f, py * 3.1f, seed + 11u, 2) - 0.5f;
+                    float speck = h01((int)(px * 6.0f), (int)(py * 6.0f), seed + 17u) > 0.985f ? 0.02f : 0.0f;
+                    n = norm3({n.x + grain * 0.06f, n.y + (fbm(px * 3.1f + 9.0f, py * 3.1f, seed + 11u, 2) - 0.5f) * 0.06f, n.z});
+                    float diff = juce::jmax(0.0f, dot3(n, L));
+                    float base = alb + tone;
+                    /* played: the middle of the top worn smoother, a little shine in it */
+                    float wx = px / hw, wy = (py - (capTop + split) * 0.5f) / juce::jmax(1.0f, (split - capTop) * 0.5f);
+                    float worn = top ? wear * std::exp(-(wx * wx * 1.6f + wy * wy * 1.4f)) : 0.0f;
+                    float rough = 1.0f - 0.55f * worn;
+                    float spec = (grey ? 0.05f : 0.035f) * std::pow(juce::jmax(0.0f, dot3(n, H)), 8.0f + 10.0f * (1.0f - rough))
+                               + (0.03f + 0.07f * worn) * std::pow(juce::jmax(0.0f, dot3(n, HL)), 14.0f + 30.0f * (1.0f - rough));
+                    float v = base * (0.30f + 0.85f * diff) + spec + speck * (grey ? -1.0f : 1.0f);
+                    if (!top) {                                    /* the front, away from the light: lit by the room, darker down */
+                        float ft = smooth(split, capBot, py);
+                        v = base * (0.62f - 0.22f * ft) + 0.5f * spec + speck;
+                    }
+                    if (scratch && top) {
+                        float ux = (px - scX) * std::cos(scA) + (py - (capTop + scY * (split - capTop))) * std::sin(scA);
+                        float uy = -(px - scX) * std::sin(scA) + (py - (capTop + scY * (split - capTop))) * std::cos(scA);
+                        if (std::fabs(ux) < scL * 0.5f)
+                            v += 0.035f * std::exp(-uy * uy * 30.0f) * (1.0f - std::fabs(ux) / (scL * 0.5f));
+                    }
+                    float cr = v * (1.0f + warm), cg = v, cb = v * (1.0f - warm + 0.01f);
+                    /* the LED: a hole, a domed lens in it; lit, its light glowing in the lens and on the cap round it */
+                    float dl = std::sqrt((px - ledX) * (px - ledX) + (py - ledY) * (py - ledY));
+                    if (top) {
+                        float halo = glow * 0.30f * std::exp(-juce::jmax(0.0f, dl - ledR) / (ledR * 1.1f));
+                        cr += lr * halo; cg += lgc * halo; cb += lb * halo;
+                        if (dl < ledR * 1.32f) {
+                            if (dl > ledR) {                      /* the hole's wall */
+                                float t = (dl - ledR) / (ledR * 0.32f);
+                                float wv = 0.02f + 0.05f * t * ((py - ledY) > 0.0f ? 1.0f : 0.3f);
+                                cr = wv + lr * glow * 0.25f * (1.0f - t); cg = wv + lgc * glow * 0.25f * (1.0f - t); cb = wv + lb * glow * 0.25f * (1.0f - t);
+                            } else {                              /* the lens */
+                                float qx = (px - ledX) / ledR, qy = (py - ledY) / ledR, qz = std::sqrt(juce::jmax(0.0f, 1.0f - qx * qx - qy * qy));
+                                V3 ln = norm3({qx * 0.8f, qy * 0.8f, qz + 0.2f});
+                                float body = 0.16f + 0.10f * qz;
+                                float core = std::exp(-(qx * qx + qy * qy) * 2.2f);
+                                float em = glow * (0.85f + 0.6f * core);
+                                cr = lr * (body * 0.9f + em) + 0.02f;
+                                cg = lgc * (body * 0.9f + em) + 0.01f;
+                                cb = lb * (body * 0.9f + em) + 0.01f;
+                                float wh = glow * glow * 0.55f * core;
+                                cr += (1.0f - cr) * wh; cg += (1.0f - cg) * wh * 0.75f; cb += (1.0f - cb) * wh * 0.45f;
+                                float gl = 0.55f * std::pow(juce::jmax(0.0f, dot3(ln, H)), 40.0f) + 0.35f * std::pow(juce::jmax(0.0f, dot3(ln, HL)), 60.0f);
+                                cr += gl; cg += gl; cb += gl;
+                            }
+                        }
+                    }
+                    float dark = 1.0f - 0.12f * pressed;
+                    r += cr * dark; g += cg * dark; b += cb * dark;
+                    a += 1.0f;
+                }
+            if (a > 0.0f) {
+                float al = a / 4.0f;
+                put(bd, x, y, juce::jmin(1.0f, r / 4.0f / al), juce::jmin(1.0f, g / 4.0f / al), juce::jmin(1.0f, b / 4.0f / al), al);
+            }
+        }
+    });
     return img;
 }
 } // namespace dfui
