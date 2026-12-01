@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 W, H, FPS, BPM = 1920, 1080, 30, 128.0
 FPB = FPS * 60.0 / BPM            # frames a beat
 SRC = 3.0                         # the filmed frames' pixels a panel unit
-PW, PH = 1400, 824
+PW, PH = 1400, 1000
 RED = (255, 52, 30)
 BIG = "/usr/share/fonts/opentype/inter/Inter-Black.otf"
 SUB = "/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf"
@@ -25,15 +25,15 @@ STILLS = [int(s) for s in sys.argv[4:]] if len(sys.argv) > 3 and sys.argv[3] == 
 
 # ------------------------------------------------------------------------------------------------ framings
 def r16(x, y, w): return (x, y, w, w * 9.0 / 16.0)
-def vleft(v): return 44 + 212 * v
+def lane(v): return 234 + 158 * v          # the top of lane v (the panel of its own, 0.3.0)
 FR = {
-    "v1k": r16(vleft(0) - 70, 196, 360), "v2k": r16(vleft(1) - 74, 196, 360), "v3k": r16(vleft(2) - 74, 196, 360),
-    "v4k": r16(vleft(3) - 74, 196, 360),
-    "v1top": r16(vleft(0) - 60, 30, 340), "v2top": r16(vleft(1) - 64, 30, 340), "v3top": r16(vleft(2) - 64, 30, 340),
-    "v4top": r16(vleft(3) - 64, 30, 340),
-    "voices": r16(30, 30, 880), "steps": r16(300, 480, 620), "steps_r": r16(700, 480, 620), "fn": r16(36, 470, 420),
-    "seq": r16(30, 450, 1300), "master": r16(900, 210, 480), "top": r16(900, 40, 480), "tempo": r16(900, 60, 300),
-    "full": (0, 18, 1400, 787.5), "wide": (60, 60, 1280, 720),
+    "v1k": r16(312, lane(0) - 8, 300), "v2k": r16(312, lane(1) - 8, 300), "v3k": r16(312, lane(2) - 8, 300),
+    "v4k": r16(312, lane(3) - 8, 300),
+    "v1top": r16(40, lane(0) - 8, 300), "v2top": r16(40, lane(1) - 8, 300), "v3top": r16(40, lane(2) - 8, 300),
+    "v4top": r16(40, lane(3) - 8, 300),
+    "voices": r16(30, 226, 1080), "steps": r16(588, 228, 520), "steps_r": r16(840, 386, 520), "fn": r16(30, 790, 370),
+    "seq": r16(570, 222, 800), "master": r16(880, 32, 480), "top": r16(330, 32, 560), "tempo": r16(40, 32, 300),
+    "full": (0, 0, 1400, 787.5), "wide": (60, 60, 1280, 720),
 }
 
 # the edit: (beat from, beat to, framing start, framing end (drift to), text)
@@ -67,13 +67,13 @@ SHOTS = [
 ]
 # the words: (beat from, beat to, big line, small line)
 WORDS = [
-    (1.0, 7.6, "OUT OF THE DARK", "a drone, its LFO turning"),
+    (1.0, 7.6, "OUT OF THE DARK", "a drone, the wobble turning"),
     (8.0, 15.6, "4 VOICES. 36 ENGINES.", "fold, wavetable, FM, slap, Karplus-Strong, metal"),
     (16.0, 23.6, "DRUM. DRONE. THUNDER.", "filter, drive and drones in every voice"),
     (24.0, 31.6, "RATCHETS. ODDS. LOCKS.", "a 4 x 16 sequencer made for live play"),
-    (32.0, 39.6, "A BBD THAT SINGS", "send it, feed it back, let it run"),
+    (32.0, 39.6, "A BUCKET ECHO THAT SINGS", "send it, feed it back, let it run"),
     (40.0, 43.8, "EVERY KNOB ITS OWN", "rendered, worn, lit by your lamp"),
-    (44.0, 47.9, "IN THE SPIRIT OF THE", "ERICA SYNTHS PĒRKONS HD-01"),
+    (44.0, 47.9, "A PANEL OF ITS OWN", "four lanes, sixty-four keys, one lamp"),
     (48.2, 53.6, "HD-0815", None),
 ]
 
