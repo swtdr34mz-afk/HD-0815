@@ -4,6 +4,9 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.2.1
+- Larger print on the panel, the small print most of all: easier to read, also on a 1080p screen.
+
 ## 0.2.0
 New: drag the pattern into your DAW. Under the compressor are two keys, WAV and MIDI: grab one and drop it on a track. WAV is the pattern as you hear it (your sounds, knobs, mutes and tempo), exactly one pattern long and seamless when looped; MIDI is its notes (the MIDI notes the voices play on, 36..39; velocity from the step)
 The dragged files are kept in your Music folder under HD-0815/Drags
