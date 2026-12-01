@@ -22,7 +22,7 @@ Join the Discord for bugs and wishes. Support: [ko-fi.com/swtdr34mz](https://ko-
 ## The lanes
 
 Four lanes, one a voice - **THUNDER, RUMBLE, CRACK, HISS** - each from its name and engine window over its switches
-and eight knobs to its sixteen backlit steps and its TAP key. Switches: **ENGINE** (1-3), **FLAVOR** (A-C), **FILTER**
+and eight knobs to its sixteen step keys and its TAP key. Switches: **ENGINE** (1-3), **FLAVOR** (A-C), **FILTER**
 (LP / BP / HP). Knobs: **PITCH, DECAY, SHAPE A, SHAPE B, TONE, DIRT, ECHO, LEVEL**. A digital engine, then a multimode
 filter with a little saturation, then the dirt (DIRT is its dry/wet: fully left bypassed, fully right everything
 through it at its hardest). **DECAY fully right: the voice drones** - it sounds without being triggered. The window

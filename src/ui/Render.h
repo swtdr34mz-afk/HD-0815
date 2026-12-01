@@ -52,6 +52,7 @@ juce::Image renderToggle(float sc, int position, int positions, int variant, juc
 /* a backlit step key (w x h units; its margin: shadowMargin(h)): frosted acrylic in a dark brushed bezel, an LED of
  * `colour` behind it, glow 0..1 (0: the smoky acrylic unlit); pressed 0..1 */
 juce::Image renderGlowKey(float w, float h, uint32_t seed, float sc, juce::Colour colour, float glow, float pressed);
+juce::Image renderP6Key(float w, float h, uint32_t seed, float sc, juce::Colour colour, float glow, float pressed, bool grey);
 /* a mechanical key's cap (w x h units; its margin: shadowMargin(h)): black or light grey plastic, dished */
 juce::Image renderKey(float w, float h, uint32_t seed, float sc, bool dark, float pressed);
 /* a pad: black rubber over a white backlight, glow 0..1 (lit while it plays) */

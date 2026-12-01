@@ -333,6 +333,7 @@ struct Panel::Key : juce::Component
     juce::Image glassImg;
     float glassLit = -1.0f, glassScale = 0.0f;
     bool glassDown = false;
+    bool grey = false;                             /* (glass) the light grey Prophet-6 program key */
     Key(float cx, float cy, float kw, float kh, bool isDark, uint32_t sd) : w(kw), h(kh), seed(sd), dark(isDark)
     {
         float m = shadowMargin(h);
@@ -344,13 +345,13 @@ struct Panel::Key : juce::Component
             const float sc = juce::jlimit(1.0f, 4.0f, std::round(physScale(g) * 2.0f) / 2.0f);
             const float l = std::round(litNow * 16.0f) / 16.0f;
             if (glassImg.isNull() || std::fabs(sc - glassScale) > 0.01f || l != glassLit || down != glassDown) {
-                glassImg = dfui::renderGlowKey(w, h, seed, sc, glassColour, l, down ? 1.0f : 0.0f);
+                glassImg = dfui::renderP6Key(w, h, seed, sc, glassColour, l, down ? 1.0f : 0.0f, grey);
                 glassScale = sc;
                 glassLit = l;
                 glassDown = down;
             }
             g.drawImage(glassImg, juce::Rectangle<float>((float)glassImg.getWidth() / sc, (float)glassImg.getHeight() / sc)
-                                      .withCentre(getLocalBounds().toFloat().getCentre().translated(0.0f, down ? 0.5f : 0.0f)));
+                                      .withCentre(getLocalBounds().toFloat().getCentre()));
             return;
         }
         /* a square plastic key in its opening (rendered: its own shade and use, its traced shadow), its LED */
@@ -1021,7 +1022,7 @@ void Panel::build()
         b->onDown = [this, fid] { fnPressed(fid); };
         buttons.push_back(b);
     }
-    /* the steps: backlit keys, sixteen to a lane; the tap keys */
+    /* the steps: Prophet-6 keys with their LEDs, sixteen to a lane; the grey tap keys */
     for (int r = 0; r < NVOICE; ++r) {
         for (int s = 0; s < NSTEP; ++s) {
             auto *k = add<Key>(stepX(s), seqY(r), STEP_W, STEP_H, true, 600u + (uint32_t)(r * 16 + s) * 13u);
@@ -1034,6 +1035,7 @@ void Panel::build()
         auto *t = add<Key>(TAP_X, seqY(r), 50.0f, STEP_H, true, 900u + (uint32_t)r * 29u);
         t->glass = true;
         t->glassColour = juce::Colour(0xffffa11c);
+        t->grey = true;
         t->lit = [this, r] {
             auto now = juce::Time::getMillisecondCounter();
             if ((proc.muteMask.load() >> r) & 1u)
