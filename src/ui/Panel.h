@@ -27,7 +27,7 @@ namespace hdui
 class Panel : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int W = 1400, H = 824;
+    static constexpr int W = 1400, H = 1000;
     explicit Panel(Hd0815Processor &);
     ~Panel() override;
     void paint(juce::Graphics &) override;

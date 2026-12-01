@@ -4,6 +4,14 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.3.0
+- A panel of its own: four lanes, one per voice - its name, engine window, switches and eight knobs right beside its sixteen steps
+- Backlit steps (frosted acrylic in a dark bezel, the LED's light through it), amber tap keys
+- The deck along the top: CLOCK, BUCKET ECHO, WOBBLE, SQUASH and OUT with the WAV / MIDI drag keys
+- The functions in one bar at the bottom, the steps' meanings in a strip right above it
+- Own names: lanes THUNDER, RUMBLE, CRACK, HISS; ENGINE, FLAVOR (A-C), FILTER; PITCH, DECAY, SHAPE A/B, TONE, DIRT, ECHO, LEVEL; LENGTH, RATE, SWING, DIRECTION, REPEAT, 1 IN N, N IN M, CHANCE; the engines FOLDER, WAVES, BOOM, FM, SNAP, SLAP, STRING, HISS, METAL, TAPE
+- Your projects, kits and patterns load as before (the parameters keep their IDs)
+
 ## 0.2.1
 - Larger print on the panel, the small print most of all: easier to read, also on a 1080p screen.
 

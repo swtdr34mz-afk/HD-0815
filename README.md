@@ -1,10 +1,9 @@
 # HD-0815
 
-A 4-voice drum and drone synthesizer in the spirit of the Erica Synths **Pērkons HD-01**, with its colours turned
-round, as a **VST3** for Windows, the Mac and Linux, an **AU** for the Mac, an **LV2** for Linux and a **standalone
+A 4-voice drum and drone synthesizer in the spirit of the Erica Synths **Pērkons HD-01**, with a panel of its own, as a **VST3** for Windows, the Mac and Linux, an **AU** for the Mac, an **LV2** for Linux and a **standalone
 app**. By **swtdr34mz**.
 
-Unofficial: not made, endorsed or supported by Erica Synths. Its own engines, wavetables, hat samples, kits and
+Unofficial and independent: not made, endorsed or supported by Erica Synths, and not affiliated with it. Its own engines, wavetables, hat samples, kits and
 patterns.
 
 ![HD-0815](docs/panel.png)
@@ -20,42 +19,43 @@ patterns.
 
 Join the Discord for bugs and wishes. Support: [ko-fi.com/swtdr34mz](https://ko-fi.com/swtdr34mz)
 
-## The voices
+## The lanes
 
-Four voices, the same layout each: **ALGO** (1-3), **MODE** (1-3) and **VCF** (LP / BP / HP) switches, and eight knobs -
-**TUNE, DECAY, PARAM 1, PARAM 2, CUTOFF, DRIVE, FX SEND, LEVEL**. A digital engine, then a multimode filter with a
-little saturation, then the overdrive (DRIVE is its dry/wet: fully left bypassed, fully right everything through it at
-its hardest). **DECAY fully right: the voice drones** - it sounds without being triggered. The window over each voice
-shows its engine and what PARAM 1 / PARAM 2 do there.
+Four lanes, one a voice - **THUNDER, RUMBLE, CRACK, HISS** - each from its name and engine window over its switches
+and eight knobs to its sixteen backlit steps and its TAP key. Switches: **ENGINE** (1-3), **FLAVOR** (A-C), **FILTER**
+(LP / BP / HP). Knobs: **PITCH, DECAY, SHAPE A, SHAPE B, TONE, DIRT, ECHO, LEVEL**. A digital engine, then a multimode
+filter with a little saturation, then the dirt (DIRT is its dry/wet: fully left bypassed, fully right everything
+through it at its hardest). **DECAY fully right: the voice drones** - it sounds without being triggered. The window
+shows the engine and what SHAPE A / SHAPE B do there.
 
-| Voice | ALGO 1 | ALGO 2 | ALGO 3 |
+| Lane | ENGINE 1 | ENGINE 2 | ENGINE 3 |
 |---|---|---|---|
-| 1 (kicks) | FOLD DRUM - clean / noise / pulse transient; P1 pitch env, P2 fold | WAVETABLE DRUM - 3 tables; P1 pitch env, P2 surf | RESONANT BD - pure / FM / growl; P1 pitch env, P2 tone |
-| 2 (drums, toms, synth) | FOLD DRUM | WAVETABLE DRUM | COMPLEX DRUM - FM, sine / tri / square; P1 pitch env, P2 mod freq |
-| 3 (snares, claps, toms) | RESONANT SNARE - bright / dark / metal; P1 noise decay, P2 tone | SLAP - x2 / x3 / x4 bursts; P1 spread, P2 colour | STRING TOM - FM tom / pluck / noise pluck (Karplus-Strong); P1 FM / damping, P2 body |
-| 4 (noise, hats, metal) | NOISE HAT - white / pulse stack / room; P1 attack, P2 resonance | METAL - ring / FM bell / cluster; P1 inharmonicity, P2 brightness | SAMPLE HATS - 3 sets; P1 start point, P2 crunch |
+| 1 THUNDER (kicks) | FOLDER - clean / noise / pulse transient; A pitch env, B fold | WAVES - 3 tables; A pitch env, B surf | BOOM - pure / FM / growl; A pitch env, B tone |
+| 2 RUMBLE (drums, toms, synth) | FOLDER | WAVES | FM - sine / tri / square; A pitch env, B mod freq |
+| 3 CRACK (snares, claps, toms) | SNAP - bright / dark / metal; A noise decay, B tone | SLAP - x2 / x3 / x4 bursts; A spread, B colour | STRING - FM tom / pluck / noise pluck (Karplus-Strong); A FM / damping, B body |
+| 4 HISS (noise, hats, metal) | HISS - white / pulse stack / room; A attack, B resonance | METAL - ring / FM bell / cluster; A inharmonicity, B brightness | TAPE - 3 sets; A start point, B crunch |
 
-## The master
+## The deck
 
-**TEMPO** (20-420 BPM), the display, **VOLUME**. The **BBD delay** - TIME, FEEDBACK (it sings at the top), SYNC to the
-tempo - fed by each voice's FX SEND. The **LFO** - RATE (0.1-20 Hz, or /8 ... x8 of the beat with LFO SYNC), WAVE (sine,
-ramp, triangle, pulse, double decay, saw, random), MOD LVL. Each voice gives the LFO one of its eight knobs, 10-80 %
-deep (MOD). The **compressor** on the sum - THRESHOLD, RELEASE, COMP (how hard), GAIN, the GR LED.
+**CLOCK**: TEMPO (20-420 BPM) and the display. **BUCKET ECHO** - TIME, REPEATS (it sings at the top), SYNC to the
+tempo - fed by each lane's ECHO knob. **WOBBLE** (the LFO) - RATE (0.1-20 Hz, or /8 ... x8 of the beat with SYNC),
+SHAPE (sine, ramp, triangle, pulse, double decay, saw, random), DEPTH. Each lane gives the wobble one of its eight
+knobs, 10-80 % deep (the WOBBLE function). **SQUASH** (the compressor on the sum) - THRESH, RELEASE, AMOUNT, MAKEUP, the
+GR LED. **OUT** - VOLUME, and the WAV / MIDI keys: drag the pattern into your DAW.
 
 ## The sequencer
 
-Four rows of 16 steps, one per voice, a TAP key at each row's end. Per step: on / off, **ratchets** (x2 ... x5),
-**odds** (ODDS 1: 1/2 1/3 1/4 1/8, ODDS 2: 2/3 3/4 4/5 7/8 of the passes) or **probability** (10 / 25 / 50 / 90 %), and
-**parameter locks**. Per row: **LAST** step, **SPEED** (/4 /3 /2 3/4 x1 4/3 x2 x3 x4), **PLAY MODE** (forward, backward,
-ping-pong, random), **SHUFFLE** (0-15), **GROOVE** (A, B, C, RND). The master length (SHIFT + LAST), 64 patterns
-(A01 ... D16), a **chain** of up to 16 patterns.
+Four lanes of 16 steps. Per step: on / off, **REPEAT** (x2 ... x5), **1 IN N** (1/2 1/3 1/4 1/8 of the passes),
+**N IN M** (2/3 3/4 4/5 7/8) or **CHANCE** (10 / 25 / 50 / 90 %), and **parameter locks**. Per lane: **LENGTH**,
+**RATE** (/4 /3 /2 3/4 x1 4/3 x2 x3 x4), **DIRECTION** (forward, backward, ping-pong, random), **SWING** (0-15),
+**GROOVE** (A, B, C, RND). The master length (SHIFT + LENGTH), 64 patterns (A01 ... D16), a **chain** of up to 16.
 
-- A step key sets or clears its step. **Double-click** a step to lock it: it blinks, and the voice's knobs now write
+- A step key sets or clears its step. **Double-click** a step to lock it: it blinks, and the lane's knobs now write
   into that step (a red ring shows round them). A click on any key ends it.
-- A function button lights while it is active; the step keys then do its job (the legends under the rows show which
-  step does what for SPEED, PLAY MODE / GROOVE and MOD).
+- A function button in the bottom bar lights while it is active; the step keys then do its job (the strip under the
+  lanes shows which step does what for RATE, DIRECTION / GROOVE and WOBBLE).
 - **REC**: the tap keys record into the pattern, and knob movements are recorded into the steps as locks.
-- **SHIFT** + tap key: mute. SHIFT + a voice knob: that knob on all four voices. SHIFT + CLEAR: the whole pattern.
+- **SHIFT** + tap key: mute. SHIFT + a lane's knob: that knob on all four lanes. SHIFT + CLEAR: the whole pattern.
   SHIFT + a pattern slot: added to the chain; SHIFT + PATTERN: the chain cleared. SHIFT + PLAY: follow the DAW or
   run free. SHIFT + RESET: tap tempo.
 
@@ -63,7 +63,7 @@ It runs on the DAW's transport; with the DAW stopped, and in the standalone app,
 
 ## MIDI and outputs
 
-Notes 36, 37, 38, 39 play voices 1-4 (velocity: their level). **CC 74** moves every CUTOFF around its knob - the knobs
+Notes 36, 37, 38, 39 play voices 1-4 (velocity: their level). **CC 74** moves every TONE knob's filter around the knob - the knobs
 stay free. A right click on any knob or switch opens the DAW's menu for it (MIDI learn, automation). Besides the main
 output, each voice has its own (four more stereo outputs, off until the DAW turns them on).
 
