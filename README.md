@@ -35,9 +35,9 @@ shows the engine and what SHAPE A / SHAPE B do there.
 | 3 CRACK (snares, claps, toms) | SNAP - bright / dark / metal; A noise decay, B tone | SLAP - x2 / x3 / x4 bursts; A spread, B colour | STRING - FM tom / pluck / noise pluck (Karplus-Strong); A FM / damping, B body |
 | 4 HISS (noise, hats, metal) | HISS - white / pulse stack / room; A attack, B resonance | METAL - ring / FM bell / cluster; A inharmonicity, B brightness | TAPE - 3 sets; A start point, B crunch |
 
-## The deck
+## The column
 
-**CLOCK**: TEMPO (20-420 BPM) and the display. **BUCKET ECHO** - TIME, REPEATS (it sings at the top), SYNC to the
+On the right, each box beside a lane. **CLOCK**: TEMPO (20-420 BPM) and the display. **BUCKET ECHO** - TIME, REPEATS (it sings at the top), SYNC to the
 tempo - fed by each lane's ECHO knob. **WOBBLE** (the LFO) - RATE (0.1-20 Hz, or /8 ... x8 of the beat with SYNC),
 SHAPE (sine, ramp, triangle, pulse, double decay, saw, random), DEPTH. Each lane gives the wobble one of its eight
 knobs, 10-80 % deep (the WOBBLE function). **SQUASH** (the compressor on the sum) - THRESH, RELEASE, AMOUNT, MAKEUP, the

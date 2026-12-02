@@ -4,6 +4,13 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.4.0
+- A long, low desk instead of a square one: CLOCK, BUCKET ECHO, WOBBLE, SQUASH and OUT moved into a column on the right, each box as tall as the lane beside it
+- One family of keys: the function and transport keys are now the same kind of key as the steps, bigger and easier to hit
+- Under each lane's steps a fine black line per beat with the beat's number
+- The strip with the steps' meanings is gone: with RATE, DIRECTION, GROOVE or WOBBLE held, the display shows what the step under the mouse would choose
+- The lanes' switches sit centred under the engine window, the name centred in its segment
+
 ## 0.3.0
 - A panel of its own: four lanes, one per voice - its name, engine window, switches and eight knobs right beside its sixteen steps
 - Step keys in the style of a classic poly's program keys: matte dark caps with a round LED in each, grey tap keys with an amber LED
