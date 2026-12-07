@@ -153,8 +153,9 @@ float Compressor::tick(float x)
     }
     grDb = gr * mix;
     mixSm += (mix - mixSm) * 0.002f;
+    makeupSm += (makeup - makeupSm) * 0.002f;          /* (glided: no click when GAIN jumps) */
     float g = std::pow(10.0f, -gr / 20.0f);
     float y = x + (x * g - x) * mixSm;
-    return y * makeup;
+    return y * makeupSm;
 }
 } // namespace pk

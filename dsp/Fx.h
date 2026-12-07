@@ -63,7 +63,7 @@ public:
 
 private:
     float sr = 48000.0f, env = -120.0f, grDb = 0.0f;
-    float thr = -12.0f, ratio = 1.0f, att = 0.0f, rel = 0.0f, makeup = 1.0f, mix = 0.0f, mixSm = 0.0f;
+    float thr = -12.0f, ratio = 1.0f, att = 0.0f, rel = 0.0f, makeup = 1.0f, mix = 0.0f, mixSm = 0.0f, makeupSm = 1.0f;
     float lastRel = -1.0f;
 };
 } // namespace pk

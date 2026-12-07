@@ -77,7 +77,7 @@ private:
     Svf vcfL;
     AdaaTanh drv, pre;
     DcBlock dc;
-    float cutSm = -1.0f;
+    float cutSm = -1.0f, drvSm = -1.0f, lvSm = -1.0f;   /* (DIRT and LEVEL glided: no click when they jump) */
 
     float freqOf(float tune) const;
     float decayOf(float decay) const;
