@@ -181,7 +181,7 @@ void Voice::reset()
     pre.reset();
     dc.set(sr);
     dc.reset();
-    cutSm = -1.0f;
+    cutSm = -1.0f; drvSm = -1.0f; lvSm = -1.0f;
 }
 
 void Voice::setSwitches(int a, int m, int f)
@@ -522,7 +522,9 @@ void Voice::tick(const Knobs &kn, float &out, float &send)
     float y = vcf == VCF_LP ? vcfL.lp : (vcf == VCF_BP ? vcfL.bp * 1.6f : vcfL.hp);
 
     /* the drive: DRIVE is dry/wet and gain at once */
-    float d = kn.drive();
+    if (drvSm < 0.0f) { drvSm = kn.drive(); lvSm = kn.level(); }
+    drvSm += (kn.drive() - drvSm) * 0.004f;
+    float d = drvSm;
     if (d > 0.001f) {
         float g = 1.0f + 30.0f * d * std::sqrt(d);
         float w = drv.tick(y * g + 0.15f * d) - std::tanh(0.15f * d);
@@ -530,7 +532,8 @@ void Voice::tick(const Knobs &kn, float &out, float &send)
         y += (w * 1.3f - y) * d;
     }
     y = dc.tick(y);
-    float lv = kn.level();
+    lvSm += (kn.level() - lvSm) * 0.004f;
+    float lv = lvSm;
     out = y * lv * lv * 1.2f * (0.35f + 0.65f * vel);
     send = out * kn.send();
 }

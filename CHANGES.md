@@ -4,6 +4,9 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## Unreleased
+- Fix: no more click when SQUASH MAKEUP, DIRT or a voice LEVEL jumps - they glide now.
+
 ## 0.4.0
 - A long, low desk instead of a square one: CLOCK, BUCKET ECHO, WOBBLE, SQUASH and OUT moved into a column on the right, each box as tall as the lane beside it
 - One family of keys: the function and transport keys are now the same kind of key as the steps, bigger and easier to hit
