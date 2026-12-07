@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 0.4.1
 - Fix: no more click when SQUASH MAKEUP, DIRT or a voice LEVEL jumps - they glide now.
 
 ## 0.4.0
