@@ -36,7 +36,7 @@ public:
     static void restoreLight();
 
 private:
-    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_SCENE, B_LAMP, B_WARM, B_HARD, B_HQ, B_SMALLER, B_BIGGER, NB };
+    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_SCENE, B_LAMP, B_WARM, B_HARD, B_HQ, B_SMALLER, B_BIGGER, B_SETUP, NB };
     int dragging = -1;
     float dragStart = 0.0f;
     juce::Point<float> lampPreview;

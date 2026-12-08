@@ -331,7 +331,7 @@ void Hd0815Processor::handleMidi(const juce::MidiMessage &m)
     if (!m.isNoteOn())
         return;
     for (int v = 0; v < NVOICE; ++v)
-        if (m.getNoteNumber() == VOICE_NOTE[v]) {
+        if (m.getNoteNumber() == noteOf(v)) {
             Hit h;
             h.vel = (float)m.getVelocity() / 127.0f;
             engine->play(v, h);
@@ -380,7 +380,7 @@ bool Hd0815Processor::dragTake(swtd::drag::Take &t)
             continue;
         swtd::drag::Note n;
         n.beat = (double)(h.at - len) * spb;
-        n.note = VOICE_NOTE[h.voice];
+        n.note = noteOf(h.voice);
         n.vel = juce::jlimit(1, 127, (int)std::lround(h.vel * 127.0f));
         n.len = 0.0625;
         t.notes.push_back(n);
@@ -411,6 +411,10 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
         }
     if (wrapperType == wrapperType_Standalone || !followHost.load())
         hostPlay = false;
+    if (dawMode.load()) {                        /* (DAW: the sequencer quiet, the notes play the voices) */
+        hostPlay = false;
+        internalPlay.store(false);
+    }
     if (resetReq.exchange(false))
         internalPpq = 0.0;
     if (hostPlay) {
@@ -434,6 +438,13 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     auto *mainR = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     /* the voices' own outputs: into the scratch buffers, copied to their buses after */
     const bool outs = getBusCount(false) > 1 && n <= (int)voiceBuf[0].size();
+    /* OUTS: MIX - every voice in the main mix, the own outputs silent (a host that sums them, like Logic's collapsed
+       multi-output channel, would play them twice); SPLIT - a voice whose output is on goes there only */
+    unsigned split = 0;
+    if (splitOuts.load())
+        for (int v = 0; v < NVOICE && v + 1 < getBusCount(false); ++v)
+            if (getBus(false, v + 1)->isEnabled()) split |= 1u << v;
+    e.splitMask = outs ? split : 0u;
     float *vo[NVOICE] = {};
     if (outs)
         for (int v = 0; v < NVOICE; ++v)
@@ -494,7 +505,7 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     for (int bus = 1; bus < getBusCount(false); ++bus) {
         auto ab = getBusBuffer(buffer, false, bus);
         for (int c = 0; c < ab.getNumChannels(); ++c) {
-            if (outs && bus - 1 < NVOICE)
+            if (outs && bus - 1 < NVOICE && ((split >> (bus - 1)) & 1u))
                 ab.copyFrom(c, 0, vo[bus - 1], n);
             else
                 ab.clear(c, 0, n);
@@ -537,6 +548,9 @@ void Hd0815Processor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("chain", ch.joinIntoString(","));
     xml->setAttribute("mutes", (int)muteMask.load());
     xml->setAttribute("kit", currentKit.load());
+    xml->setAttribute("outs", splitOuts.load() ? "SPLIT" : "MIX");
+    xml->setAttribute("midimap", gmMap.load() ? "GM" : "OLD");
+    xml->setAttribute("mode", dawMode.load() ? "DAW" : "DAWLESS");
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     copyXmlToBinary(*xml, destData);
@@ -584,6 +598,11 @@ void Hd0815Processor::setStateInformation(const void *data, int sizeInBytes)
         uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
     }
     int kit = xml->getIntAttribute("kit", 0);
+    splitOuts = xml->getStringAttribute("outs", "MIX") == "SPLIT";
+    gmMap = xml->getStringAttribute("midimap", "OLD") == "GM";   /* (a project from before keeps the old map) */
+    dawMode = xml->getStringAttribute("mode", "DAWLESS") == "DAW";
+    for (auto *a : {"outs", "midimap", "mode"})
+        xml->removeAttribute(a);
     for (auto *a : {"patterns", "chain", "mutes", "uiScale", "uiScaleSet", "kit"})
         xml->removeAttribute(a);
     apvts.replaceState(juce::ValueTree::fromXml(*xml));

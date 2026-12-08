@@ -39,6 +39,7 @@ public:
     void play(int v, Hit h);
     /* n samples into L/R (the same: the Perkons is mono) and, if given, each voice's own output */
     void process(float *L, float *R, int n, const Transport &t, float *const *voiceOut = nullptr);
+    unsigned splitMask = 0;               /* OUTS SPLIT: the voices on their own output, out of the main mix */
 
     Pattern patterns[NPATTERN];
     std::atomic<int> stepNow[NVOICE];

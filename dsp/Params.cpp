@@ -9,6 +9,7 @@ namespace pk
 {
 const char *const VOICE_NAME[NVOICE] = {"THUNDER", "RUMBLE", "CRACK", "HISS"};
 const int VOICE_NOTE[NVOICE] = {36, 37, 38, 39};
+const int VOICE_GM[NVOICE] = {36, 38, 42, 46};
 const char *const KNOB_NAME[NKNOB] = {"PITCH", "DECAY", "SHAPE A", "SHAPE B", "TONE", "DIRT", "ECHO", "LEVEL"};
 const char *const LFO_WAVE_NAME[7] = {"SINE", "RAMP", "TRI", "PULSE", "2xDECAY", "SAW", "RANDOM"};
 
