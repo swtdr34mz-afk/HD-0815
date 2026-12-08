@@ -69,7 +69,7 @@ public:
        output only there), the MIDI map (GM, or the old 36..39), DAWLESS (the sequencer plays) or DAW (it stays quiet,
        the DAW plays the voices by notes) */
     std::atomic<bool> splitOuts{false}, gmMap{true}, dawMode{false};
-    int noteOf(int v) const { return gmMap.load() ? VOICE_GM[v] : VOICE_NOTE[v]; }
+    int noteOf(int v) const { return gmMap.load() ? pk::VOICE_GM[v] : pk::VOICE_NOTE[v]; }
     std::atomic<uint32_t> muteMask{0};
     std::atomic<juce::uint32> midiSeen{0};
     /* the chain: patterns played one after the other */
