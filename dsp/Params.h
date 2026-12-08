@@ -54,6 +54,7 @@ struct ParamDef {
 /* the table, built once (four voice blocks alike) */
 const ParamDef &paramDef(int p);
 extern const char *const VOICE_NAME[NVOICE];
+extern const int VOICE_GM[NVOICE];     /* the General MIDI drum notes (kick, snare, closed hat, open hat) */
 extern const char *const ALGO_NAME[NVOICE][3];       /* what each voice's ALGO switch picks */
 extern const char *const MODE_NAME[NVOICE][3][3];    /* and each MODE under it */
 extern const char *const P1_NAME[NVOICE][3];         /* what PARAM 1 / PARAM 2 do there */

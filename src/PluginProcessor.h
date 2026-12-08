@@ -65,6 +65,11 @@ public:
     std::atomic<float> uiScale{0.75f};
     std::atomic<bool> uiScaleSet{false};
     std::atomic<bool> recording{false}, followHost{true};
+    /* the drum update: OUTS (MIX: every voice in the main mix, the own outputs silent; SPLIT: a voice with its own
+       output only there), the MIDI map (GM, or the old 36..39), DAWLESS (the sequencer plays) or DAW (it stays quiet,
+       the DAW plays the voices by notes) */
+    std::atomic<bool> splitOuts{false}, gmMap{true}, dawMode{false};
+    int noteOf(int v) const { return gmMap.load() ? VOICE_GM[v] : VOICE_NOTE[v]; }
     std::atomic<uint32_t> muteMask{0};
     std::atomic<juce::uint32> midiSeen{0};
     /* the chain: patterns played one after the other */

@@ -13,7 +13,7 @@ const juce::Colour YELLOW(0xffd8d4cc), AMBER(0xffff4a2a);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 400}, {520, 84}, {700, 104}, {812, 44}, {866, 32}, {960, 32}, {1060, 112}, {1286, 46}, {1340, 46}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 400}, {520, 84}, {700, 104}, {812, 44}, {866, 32}, {960, 32}, {1060, 112}, {1286, 46}, {1340, 46}, {1180, 64}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -100,6 +100,7 @@ void Bar::paint(juce::Graphics &g)
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
                          : b == B_SAVE ? "SAVE" : b == B_SMALLER ? "A-" : b == B_BIGGER ? "A+"
                          : b == B_SCENE ? juce::String(art::sceneName(art::light().scene)) + (art::light().custom ? " *" : "")
+                         : b == B_SETUP ? (proc.dawMode.load() ? juce::String("DAW") : juce::String("SETUP"))
                          : (art::isHQ() ? "GFX: HQ" : "GFX: SQ");
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
@@ -107,7 +108,7 @@ void Bar::paint(juce::Graphics &g)
     g.setFont(font(15.0f, true));
     g.drawText("KIT", juce::Rectangle<float>(612, 0, 40, (float)H), juce::Justification::centredLeft);
     g.drawText("LIGHT", juce::Rectangle<float>(648, 0, 50, (float)H), juce::Justification::centredLeft);
-    g.drawText("SIZE", juce::Rectangle<float>(1210, 0, 66, (float)H), juce::Justification::centredRight);
+    g.drawText("SIZE", juce::Rectangle<float>(1246, 0, 36, (float)H), juce::Justification::centredRight);
     g.setColour(juce::Colour(0xff8f8676));
     g.setFont(font(12.5f, true));
     g.drawText("COLOUR", juce::Rectangle<float>(900, 0, 56, (float)H), juce::Justification::centredLeft);
@@ -179,6 +180,26 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_SCENE: {
         auto l = art::scene((art::light().scene + 1) % art::NSCENES);
         applyLight(l, true);
+        break;
+    }
+    case B_SETUP: {   /* the drum update's settings: MODE, OUTS, the MIDI map (each kept with the project) */
+        juce::PopupMenu m;
+        m.addSectionHeader("MODE");
+        m.addItem(1, "DAWLESS - the sequencer plays", true, !proc.dawMode.load());
+        m.addItem(2, "DAW - the DAW plays the voices by notes", true, proc.dawMode.load());
+        m.addSectionHeader("OUTS");
+        m.addItem(3, "MIX - every voice in the main output", true, !proc.splitOuts.load());
+        m.addItem(4, "SPLIT - a voice with its own output only there", true, proc.splitOuts.load());
+        m.addSectionHeader("MIDI NOTES");
+        m.addItem(5, "General MIDI (kick 36, snare 38, hats 42 / 46)", true, proc.gmMap.load());
+        m.addItem(6, "Old map (36 - 39)", true, !proc.gmMap.load());
+        juce::Component::SafePointer<Bar> self(this);
+        m.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(box(B_SETUP).toNearestInt())), [self](int r) {
+            if (self == nullptr || r <= 0) return;
+            auto &p = self->proc;
+            if (r <= 2) p.dawMode = r == 2; else if (r <= 4) p.splitOuts = r == 4; else p.gmMap = r == 5;
+            self->repaint();
+        });
         break;
     }
     case B_HQ: {

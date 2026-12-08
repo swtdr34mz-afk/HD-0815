@@ -309,7 +309,10 @@ void Engine::process(float *L, float *R, int n, const Transport &t, float *const
                 o = sd = 0.0f;
             if (voiceOut && voiceOut[v])
                 voiceOut[v][s] = o;
-            sum += o * 0.42f;
+            if (!((splitMask >> v) & 1u))         /* (SPLIT: a voice on its own output leaves the mix, its send too) */
+                sum += o * 0.42f;
+            else
+                sd = 0.0f;
             send += sd * 0.42f;
             float a = std::fabs(o);
             lvl[v] = a > lvl[v] ? a : lvl[v] * 0.9997f;
