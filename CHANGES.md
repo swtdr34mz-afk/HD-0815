@@ -7,7 +7,9 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
-[minor] New: SETUP in the top bar - MODE DAWLESS (the sequencer plays) or DAW (the sequencer stays quiet, your DAW plays the voices by MIDI notes), OUTS MIX or SPLIT (a voice with its own output plays only there; MIX keeps the own outputs silent so Logic no longer doubles them), and the MIDI notes in the General MIDI map (36, 38, 42, 46; older projects keep 36-39). (Thanks Mywpmusic and Manu Mistral for the ideas!)
+
+## 0.5.0
+ New: SETUP in the top bar - MODE DAWLESS (the sequencer plays) or DAW (the sequencer stays quiet, your DAW plays the voices by MIDI notes), OUTS MIX or SPLIT (a voice with its own output plays only there; MIX keeps the own outputs silent so Logic no longer doubles them), and the MIDI notes in the General MIDI map (36, 38, 42, 46; older projects keep 36-39). (Thanks Mywpmusic and Manu Mistral for the ideas!)
 
 ## 0.4.1
 - Fix: no more click when SQUASH MAKEUP, DIRT or a voice LEVEL jumps - they glide now.
