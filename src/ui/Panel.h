@@ -44,6 +44,8 @@ public:
     struct Led;
     struct Display;
     struct Readout;
+    /* (the tooltips: a knob's or switch's parameter, or null) */
+    static juce::AudioProcessorParameter *paramOf(juce::Component &);
 
     enum Fn { F_NONE, F_LAST, F_SPEED, F_SHUFFLE, F_GROOVE, F_DIR, F_RATCHET, F_ODDS1, F_ODDS2, F_PROB, F_CLEAR, F_MOD,
               F_PATTERN, NFN };
