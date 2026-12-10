@@ -337,6 +337,18 @@ Hd0815Editor::Hd0815Editor(Hd0815Processor &p) : AudioProcessorEditor(p), proc(p
     };
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
+    addAndMakeVisible(help);
+    help.place(0.86f, -(hdui::Bar::H * 0.5f / (float)hdui::Panel::W), 26.0f / (float)hdui::Panel::W);
+    tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
+        juce::ignoreUnused(c, pt);
+        swtd::Found f;
+        for (auto *k = &c; k != nullptr && k != this; k = k->getParentComponent()) {
+            if (dynamic_cast<hdui::Panel *>(k->getParentComponent()) == nullptr) continue;
+            if (auto *p = hdui::Panel::paramOf(*k)) { f.param = p; f.label = k->getName(); break; }
+            if (k->getName().isNotEmpty()) { f.label = k->getName(); break; }
+        }
+        return f;
+    });
 }
 
 Hd0815Editor::~Hd0815Editor()
@@ -347,6 +359,7 @@ Hd0815Editor::~Hd0815Editor()
 
 void Hd0815Editor::resized()
 {
+    help.place(0.86f, -(hdui::Bar::H * 0.5f / (float)hdui::Panel::W), 26.0f / (float)hdui::Panel::W);
     float s = (float)getWidth() / (float)hdui::Panel::W;
     int barH = (int)std::lround(hdui::Bar::H * s);
     bar.setTransform(juce::AffineTransform::scale(s));

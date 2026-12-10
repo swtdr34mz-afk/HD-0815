@@ -270,6 +270,15 @@ struct Panel::Switch : juce::Component
 };
 
 /* ====================================================================================== Buttons === */
+juce::AudioProcessorParameter *Panel::paramOf(juce::Component &c)
+{
+    if (auto *k = dynamic_cast<Knob *>(&c))
+        return k->param;
+    if (auto *w = dynamic_cast<Switch *>(&c))
+        return w->param;
+    return nullptr;
+}
+
 struct Panel::Btn : juce::Component
 {
     float w = 46.0f, h = 38.0f;
@@ -932,6 +941,7 @@ void Panel::build()
         for (int i = 0; i < 3; ++i) {
             float cx = SW_X[i] + dfui::jitter(next(), 3) * 0.4f;
             auto *sw = add<Switch>(proc.param(vp(v, SWK[i])), 3, cx, y0 + SW_DY, seed);
+            sw->setName(i == 0 ? "ENGINE" : i == 1 ? "FLAVOR" : "FILTER");
             sw->size = SW_SIZE;
             switches.push_back(sw);
         }
@@ -962,19 +972,23 @@ void Panel::build()
     for (const auto &c : MCTL) {
         float cx = c.x + dfui::jitter(next(), 3) * 0.4f;
         auto *prm = proc.param(c.param);
+        juce::Component *made = nullptr;
         if (c.kind == M_SWITCH) {
             auto *sw = add<Switch>(prm, 2, cx, c.y + 2.0f, seed);
             sw->inv = true;
             sw->att->sendInitialUpdate();
             switches.push_back(sw);
+            made = sw;
         } else if (c.kind == M_BIG) {
             auto *big = add<Knob>(prm, cx, c.y, 62.0f, dfui::KS_WHITE_ROUND, seed);
             big->tone = art::WHITE;
             knobs.push_back(big);
+            made = big;
         } else if (c.kind == M_STEP)
             knobs.push_back(add<Knob>(prm, cx, c.y, 38.0f, dfui::KS_BLACK_POINTER, seed, paramDef(c.param).steps));
         else
             knobs.push_back(add<Knob>(prm, cx, c.y, 38.0f, dfui::KS_BLACK_POINTER, seed));
+        (made != nullptr ? made : (juce::Component *)knobs.back())->setName(c.label);
     }
     {
         auto *gr = add<Led>(1622.0f, 552.0f);
@@ -992,6 +1006,7 @@ void Panel::build()
         k->glass = true;
         k->grey = true;
         transport.push_back(k);
+        k->setName(i == 0 ? "SHIFT" : i == 1 ? "PLAY" : i == 2 ? "REC" : "RESET");
         if (i == 0) {
             k->lit = [this] { return shift ? 1.0f : 0.0f; };
             k->onDown = [this] { shift = !shift; };
@@ -1032,6 +1047,7 @@ void Panel::build()
         int fid = FNS[j].fn;
         b->lit = [this, fid] { return fn == fid ? 1.0f : 0.0f; };
         b->onDown = [this, fid] { fnPressed(fid); };
+        b->setName(FNS[j].label);
         buttons.push_back(b);
     }
     /* the steps: Prophet-6 keys with their LEDs, sixteen to a lane; the grey tap keys */
@@ -1045,6 +1061,7 @@ void Panel::build()
             steps.push_back(k);
         }
         auto *t = add<Key>(TAP_X, seqY(r), 50.0f, STEP_H, true, 900u + (uint32_t)r * 29u);
+        t->setName("TAP");
         t->glass = true;
         t->glassColour = juce::Colour(0xffffa11c);
         t->grey = true;

@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Tooltips explain every knob, switch and key: hover one for a line on what it does (from the new manual on the homepage). The ? in the top bar opens the manual and turns the tooltips on or off.
 
 ## 0.5.0
  New: SETUP in the top bar - MODE DAWLESS (the sequencer plays) or DAW (the sequencer stays quiet, your DAW plays the voices by MIDI notes), OUTS MIX or SPLIT (a voice with its own output plays only there; MIX keeps the own outputs silent so Logic no longer doubles them), and the MIDI notes in the General MIDI map (36, 38, 42, 46; older projects keep 36-39). (Thanks Mywpmusic and Manu Mistral for the ideas!)
