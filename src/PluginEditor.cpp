@@ -337,6 +337,7 @@ Hd0815Editor::Hd0815Editor(Hd0815Processor &p) : AudioProcessorEditor(p), proc(p
     };
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
+    help.withManual(kManual, juce::String::fromUTF8("HD-0815"));
     addAndMakeVisible(help);
     help.place(0.86f, -(hdui::Bar::H * 0.5f / (float)hdui::Panel::W), 26.0f / (float)hdui::Panel::W);
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
