@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Presets.h"
+#include "SwtdFolder.h"
 
 using namespace pk;
 
@@ -165,12 +166,12 @@ bool Hd0815Processor::kitEdited()
 
 juce::File Hd0815Processor::kitFolder()
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("HD-0815").getChildFile("Kits");
+    return swtd::folder::of("HD-0815").getChildFile("Kits");
 }
 
 static juce::File settingsFile()
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("HD-0815").getChildFile("settings.xml");
+    return swtd::folder::of("HD-0815").getChildFile("settings.xml");
 }
 
 double Hd0815Processor::setting(const char *name, double def)
