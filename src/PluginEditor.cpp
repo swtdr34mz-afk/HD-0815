@@ -350,6 +350,7 @@ Hd0815Editor::Hd0815Editor(Hd0815Processor &p) : AudioProcessorEditor(p), proc(p
         }
         return f;
     });
+    swtd::fitToScreen(*this);   /* never larger than the screen it opens on, HiDPI included */
 }
 
 Hd0815Editor::~Hd0815Editor()
