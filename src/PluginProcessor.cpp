@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (HD-0815) */
 #include "PluginProcessor.h"
+#include "SwtdLink.h"
 #include "PluginEditor.h"
 #include "Presets.h"
 #include "SwtdFolder.h"
@@ -554,6 +555,19 @@ void Hd0815Processor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("mode", dawMode.load() ? "DAW" : "DAWLESS");
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
+    {                                            /* SWTD Link: D4WN reads the voices and their knobs from here */
+        static const char *const words[] = {"v1","v2","v3","v4"};
+        std::vector<swtd::link::Voice> vs;
+        for (int i = 0; i < NVOICE; ++i) {
+            swtd::link::Voice v;
+            v.name = VOICE_NAME[i];
+            v.note = noteOf(i);
+            v.params = swtd::link::knobs(*this, juce::StringArray::fromTokens(words[i], " ", ""));
+            vs.push_back(v);
+        }
+        swtd::link::write(*xml, vs, "mode", "DAW");
+        
+    }
     copyXmlToBinary(*xml, destData);
 }
 
