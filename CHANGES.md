@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 0.5.7
 - SWTD Link: in the D4WN DAW the step rack names its lanes after the four voices, locks their own knobs per lane and switches the machine to DAW mode <!-- no-announce -->
 
 ## 0.5.6
