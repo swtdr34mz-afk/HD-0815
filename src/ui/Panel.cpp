@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (HD-0815) */
 #include "Panel.h"
+#include "../SwtdGesture.h"
 #include "Render.h"
 #include "Art.h"
 #include "BinaryData.h"
@@ -218,7 +219,7 @@ struct Panel::Knob : juce::Component
     {
         float stepSize = steps > 1 ? 1.0f / (float)(steps - 1) : 0.05f;
         float base = locked() >= 0.0f ? locked() : value;
-        float v = base + (w.deltaY > 0 ? stepSize : -stepSize) * (steps > 1 ? 1.0f : std::fabs(w.deltaY) * 4.0f);
+        float v = base + ((swtd::wheelSteps(this, w) * stepSize)) * (steps > 1 ? 1.0f : std::fabs(w.deltaY) * 4.0f);
         att->beginGesture();
         set(v);
         att->endGesture();
@@ -639,9 +640,9 @@ int Panel::shownPattern() const { return proc.patternNow.load(); }
 void Panel::setPatternParam(int n)
 {
     auto *p = proc.param(P_PATTERN);
-    p->beginChangeGesture();
+    swtd::gestureBegin(p);
     p->setValueNotifyingHost(valueOf(P_PATTERN, juce::jlimit(0, NPATTERN - 1, n)));
-    p->endChangeGesture();
+    swtd::gestureEnd(p);
     if (!proc.playing())
         proc.patternNow.store(juce::jlimit(0, NPATTERN - 1, n));   /* (stopped: it is the one shown at once) */
 }
@@ -674,9 +675,9 @@ void Panel::tapTempo()
     if (tapTimes.size() >= 2) {
         double bpm = juce::jlimit(20.0, 420.0, 60000.0 * (double)(tapTimes.size() - 1) / (tapTimes.back() - tapTimes.front()));
         auto *t = proc.param(P_TEMPO);
-        t->beginChangeGesture();
+        swtd::gestureBegin(t);
         t->setValueNotifyingHost(bpmToValue((float)bpm));
-        t->endChangeGesture();
+        swtd::gestureEnd(t);
         say(juce::String((int)std::lround(bpm)));
     } else
         say("TAP", 900);
@@ -809,9 +810,9 @@ void Panel::stepPressed(int r, int s)
         const int pd = vp(r, VK_MODDST), pa = vp(r, VK_MODAMT);
         auto setP = [&](int p, int st) {
             auto *pr = proc.param(p);
-            pr->beginChangeGesture();
+            swtd::gestureBegin(pr);
             pr->setValueNotifyingHost(valueOf(p, st));
-            pr->endChangeGesture();
+            swtd::gestureEnd(pr);
         };
         if (s < 8) {
             int cur = stepOf(pd, proc.param(pd)->getValue());
