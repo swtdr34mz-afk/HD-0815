@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Smoother knobs and keys while the sequencer runs: the keys no longer redraw themselves on every step, so turning a knob does not stutter or jump
+- A knob dragged right after a double click (reset) goes on from the default instead of jumping back
 
 ## 1.1
 - Fix: knobs and the mouse wheel send the DAW one clean automation move each (no stuck touch, no jagged curve); trackpad scrolling no longer races; the phone remote keeps the order of quick moves. <!-- no-announce -->
