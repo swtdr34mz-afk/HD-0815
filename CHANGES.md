@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.2
 - Smoother knobs and keys while the sequencer runs: the keys no longer redraw themselves on every step, so turning a knob does not stutter or jump
 - A knob dragged right after a double click (reset) goes on from the default instead of jumping back
 
