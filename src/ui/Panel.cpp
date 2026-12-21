@@ -212,8 +212,11 @@ struct Panel::Knob : juce::Component
     }
     void mouseDoubleClick(const juce::MouseEvent &e) override
     {
-        if (!e.mods.isPopupMenu() && !locking())
-            att->setValueAsCompleteGesture(param->convertFrom0to1(param->getDefaultValue()));
+        if (e.mods.isPopupMenu() || locking())
+            return;
+        att->setValueAsCompleteGesture(param->convertFrom0to1(param->getDefaultValue()));
+        dragStart = param->getDefaultValue();       /* (a drag right after it goes on from the default, it does not jump back) */
+        dragY = e.getScreenY();
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override
     {
@@ -270,6 +273,33 @@ struct Panel::Switch : juce::Component
     }
 };
 
+/* a Prophet-6 key drawn from its cache: unlit and fully lit are rendered once per scale and state (pressed or
+   not), the LED's level is the lit image's opacity - no rendering while the sequencer runs, the GUI stays light */
+static void drawP6(juce::Graphics &g, juce::Image (&img)[2][2], float &cacheScale, float w, float h, uint32_t seed, juce::Colour c,
+                   bool grey, bool down, float lit, juce::Point<float> centre)
+{
+    const float sc = juce::jlimit(1.0f, 4.0f, std::round(physScale(g) * 2.0f) / 2.0f);
+    if (std::fabs(sc - cacheScale) > 0.01f) {
+        for (auto &d : img)
+            for (auto &i : d)
+                i = {};
+        cacheScale = sc;
+    }
+    const int dn = down ? 1 : 0;
+    for (int l = 0; l < 2; ++l)
+        if (img[dn][l].isNull())
+            img[dn][l] = dfui::renderP6Key(w, h, seed, sc, c, (float)l, (float)dn, grey);
+    const auto r = juce::Rectangle<float>((float)img[dn][0].getWidth() / sc, (float)img[dn][0].getHeight() / sc).withCentre(centre);
+    lit = juce::jlimit(0.0f, 1.0f, lit);
+    if (lit < 0.995f)
+        g.drawImage(img[dn][0], r);
+    if (lit > 0.005f) {
+        g.setOpacity(lit);
+        g.drawImage(img[dn][1], r);
+        g.setOpacity(1.0f);
+    }
+}
+
 /* ====================================================================================== Buttons === */
 juce::AudioProcessorParameter *Panel::paramOf(juce::Component &c)
 {
@@ -286,9 +316,8 @@ struct Panel::Btn : juce::Component
     uint32_t seed;
     std::function<float()> lit;
     std::function<void()> onDown;
-    juce::Image cache;
-    float cacheLit = -1.0f, cacheScale = 0.0f, litNow = 0.0f;
-    bool cacheDown = false;
+    juce::Image img[2][2];                          /* [down][lit]: rendered once per scale, the LED blended between them */
+    float cacheScale = 0.0f, litNow = 0.0f;
     Btn(float cx, float cy, uint32_t sd) : seed(sd)
     {
         float m = shadowMargin(h);
@@ -298,16 +327,7 @@ struct Panel::Btn : juce::Component
     void paint(juce::Graphics &g) override
     {
         /* the same Prophet-6 key as the steps: one family of keys over the whole face */
-        const float sc = juce::jlimit(1.0f, 4.0f, std::round(physScale(g) * 2.0f) / 2.0f);
-        const float l = std::round(litNow * 16.0f) / 16.0f;
-        if (cache.isNull() || std::fabs(sc - cacheScale) > 0.01f || l != cacheLit || down != cacheDown) {
-            cache = dfui::renderP6Key(w, h, seed, sc, juce::Colour(0xffff3a1e), l, down ? 1.0f : 0.0f, false);
-            cacheScale = sc;
-            cacheLit = l;
-            cacheDown = down;
-        }
-        g.drawImage(cache, juce::Rectangle<float>((float)cache.getWidth() / sc, (float)cache.getHeight() / sc)
-                               .withCentre(getLocalBounds().toFloat().getCentre()));
+        drawP6(g, img, cacheScale, w, h, seed, juce::Colour(0xffff3a1e), false, down, litNow, getLocalBounds().toFloat().getCentre());
     }
     bool hitTest(int x, int y) override
     {
@@ -331,7 +351,7 @@ struct Panel::Btn : juce::Component
     void update()
     {
         float l = lit ? lit() : 0.0f;
-        if (std::fabs(l - litNow) > 0.05f) {
+        if (std::fabs(l - litNow) > 0.02f || (l == 0.0f && litNow != 0.0f)) {
             litNow = l;
             repaint();
         }
@@ -350,9 +370,8 @@ struct Panel::Key : juce::Component
     bool down = false;
     bool glass = false;                            /* a backlit key: frosted acrylic, its LED's light through it */
     juce::Colour glassColour{0xffff3a1e};
-    juce::Image glassImg;
-    float glassLit = -1.0f, glassScale = 0.0f;
-    bool glassDown = false;
+    juce::Image glassImg[2][2];                     /* [down][lit]: rendered once per scale, the LED blended between them */
+    float glassScale = 0.0f;
     bool grey = false;                             /* (glass) the light grey Prophet-6 program key */
     Key(float cx, float cy, float kw, float kh, bool isDark, uint32_t sd) : w(kw), h(kh), seed(sd), dark(isDark)
     {
@@ -362,16 +381,7 @@ struct Panel::Key : juce::Component
     void paint(juce::Graphics &g) override
     {
         if (glass) {
-            const float sc = juce::jlimit(1.0f, 4.0f, std::round(physScale(g) * 2.0f) / 2.0f);
-            const float l = std::round(litNow * 16.0f) / 16.0f;
-            if (glassImg.isNull() || std::fabs(sc - glassScale) > 0.01f || l != glassLit || down != glassDown) {
-                glassImg = dfui::renderP6Key(w, h, seed, sc, glassColour, l, down ? 1.0f : 0.0f, grey);
-                glassScale = sc;
-                glassLit = l;
-                glassDown = down;
-            }
-            g.drawImage(glassImg, juce::Rectangle<float>((float)glassImg.getWidth() / sc, (float)glassImg.getHeight() / sc)
-                                      .withCentre(getLocalBounds().toFloat().getCentre()));
+            drawP6(g, glassImg, glassScale, w, h, seed, glassColour, grey, down, litNow, getLocalBounds().toFloat().getCentre());
             return;
         }
         /* a square plastic key in its opening (rendered: its own shade and use, its traced shadow), its LED */
@@ -403,7 +413,7 @@ struct Panel::Key : juce::Component
     void update()
     {
         float l = lit ? lit() : 0.0f;
-        if (std::fabs(l - litNow) > 0.03f) {
+        if (std::fabs(l - litNow) > 0.02f || (l == 0.0f && litNow != 0.0f)) {
             litNow = l;
             repaint();
         }
