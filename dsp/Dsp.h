@@ -125,6 +125,25 @@ struct AdaaTanh {
     }
 };
 
+/* a half-band filter from two allpass paths: two samples in, one out (for what runs oversampled) */
+struct HalfDown {
+    float z[2][2][2] = {}, d = 0;
+    static float ap(float *s, float a, float x)
+    {
+        float y = a * (x - s[1]) + s[0];
+        s[0] = x;
+        s[1] = y;
+        return y;
+    }
+    void reset() { *this = HalfDown(); }
+    float tick(float a, float b)
+    {
+        float y = 0.5f * (ap(z[0][1], 0.5453536510711322f, ap(z[0][0], 0.07986642623635751f, a)) + d);
+        d = ap(z[1][1], 0.8344118914807379f, ap(z[1][0], 0.28382934487410993f, b));
+        return y;
+    }
+};
+
 /* a square wave with polyBLEP edges (the metal oscillators of the hats and cymbal) */
 struct BlepSquare {
     float ph = 0, inc = 0;

@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Sound: cleaner metal - HISS / PULSE STACK, METAL / RING and SNAP / METAL no longer carry folded overtones beside their pitch. <!-- no-announce -->
+- Fix: HISS / ROOM at 96 kHz and above read outside its memory (noise, possibly a crash). <!-- no-announce -->
 
 ## 1.2
 - Smoother knobs and keys while the sequencer runs: the keys no longer redraw themselves on every step, so turning a knob does not stutter or jump
