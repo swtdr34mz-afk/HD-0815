@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.3
 - Sound: cleaner metal - HISS / PULSE STACK, METAL / RING and SNAP / METAL no longer carry folded overtones beside their pitch. <!-- no-announce -->
 - Fix: HISS / ROOM at 96 kHz and above read outside its memory (noise, possibly a crash). <!-- no-announce -->
 
