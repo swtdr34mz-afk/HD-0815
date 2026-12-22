@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: TEMPO works while your DAW is stopped; while it plays, the DAW's tempo counts. <!-- no-announce -->
+- Uses almost no CPU while nothing plays. <!-- no-announce -->
 
 ## 1.3
 - Sound: cleaner metal - HISS / PULSE STACK, METAL / RING and SNAP / METAL no longer carry folded overtones beside their pitch. <!-- no-announce -->

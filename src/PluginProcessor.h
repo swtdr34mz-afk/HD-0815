@@ -104,6 +104,14 @@ private:
     std::vector<float> kitOf(int index) const;
     juce::RangedAudioParameter *params[pk::NPARAM] = {};
     std::atomic<bool> internalPlay{false}, resetReq{false};
+    /* its own tempo while the DAW stands still, once the panel's TEMPO or TAP was used (only the panel opens a gesture) */
+    std::atomic<bool> ownTempo{false};
+    struct TempoTouch : juce::AudioProcessorParameter::Listener {
+        std::atomic<bool> &own;
+        explicit TempoTouch(std::atomic<bool> &o) : own(o) {}
+        void parameterValueChanged(int, float) override {}
+        void parameterGestureChanged(int, bool on) override { if (on) own.store(true); }
+    } tempoTouch{ownTempo};
     double internalPpq = 0.0;
     bool engineWasInternal = false;
     std::vector<int> chain;
@@ -116,6 +124,7 @@ private:
         float vel;
     };
     juce::AbstractFifo hitFifo{64};
+    int quietFor = 0;   /* samples of silence so far: after 3 s the engine rests */
     std::array<KeyHit, 64> hits;
 
     void handleMidi(const juce::MidiMessage &m);
