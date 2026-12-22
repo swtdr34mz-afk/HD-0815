@@ -66,8 +66,40 @@ static int countHits(Engine &e, int voice, double sec, float sr, Transport t)
     return (int)(e.trigs[voice].load() - a);
 }
 
+/* the level at one frequency, over 65536 samples */
+static double levelAt(const float *x, double hz, double sr)
+{
+    double re = 0, im = 0;
+    for (int i = 0; i < 65536; ++i) {
+        double w = 0.5 - 0.5 * std::cos(6.283185307 * i / 65536.0), a = 6.283185307 * hz * i / sr;
+        re += w * x[i] * std::cos(a);
+        im += w * x[i] * std::sin(a);
+    }
+    return std::sqrt(re * re + im * im);
+}
+
 int main()
 {
+    /* PULSE STACK: the squares' overtones above half the rate do not fold back between the partials (naive: -14 .. -21 dB) */
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare(48000.0f);
+        sw(*e, 3, 0, 1);
+        for (int o = 0; o < NVOICE; ++o)
+            e->setParam(vp(o, VK_LEVEL), o == 3 ? 0.5f : 0.0f);
+        const float K[6] = {0.75f, 1.0f, 0.0f, 0.5f, 1.0f, 0.0f};
+        for (int i = 0; i < 6; ++i)
+            e->setParam(vp(3, KNOB0) + i, K[i]);
+        e->setParam(P_VOLUME, 0.4f);
+        std::vector<float> L(48000 + 65536);
+        e->process(L.data(), nullptr, (int)L.size(), Transport());
+        const double main = levelAt(L.data() + 48000, 7589.4, 48000.0);
+        for (double hz : {8351.8, 8724.6, 10052.5, 13288.3}) {
+            double db = 20.0 * std::log10(levelAt(L.data() + 48000, hz, 48000.0) / main + 1e-12);
+            CHECK(db < -40.0, "PULSE STACK: a folded overtone at %.0f Hz (%.1f dB)", hz, db);
+        }
+    }
+
     /* every engine at 48 kHz: sounds, bounded, dies away */
     for (float sr : {44100.0f, 48000.0f, 96000.0f, 192000.0f})
         for (int v = 0; v < NVOICE; ++v)

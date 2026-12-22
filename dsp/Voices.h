@@ -54,6 +54,7 @@ private:
     Env amp, pitch, noiseEnv, trans;
     float ph = 0, ph2 = 0, ph3 = 0;      /* oscillator phases */
     float mph[6] = {};                   /* the metal's six oscillators */
+    HalfDown hd1, hd2;                   /* (they run 4 times oversampled) */
     float transKind = 0;                 /* the transient: 0 none, 1 noise, 2 pulse */
     int slapLeft = 0, slapCtr = 0, slapGap = 0;
     float slapEnvV = 0, slapC = 0;
@@ -67,7 +68,7 @@ private:
     float ksLp = 0;
     float ksExcite = 0;
     /* the room (four allpasses) */
-    static constexpr int AP = 2048;
+    static constexpr int AP = 8192;       /* (the longest, 1129 at 48 kHz, up to 348 kHz: 2048 was too short from 96 kHz on) */
     float ap[4][AP] = {};
     int apW[4] = {};
     /* the sample hats' playhead */

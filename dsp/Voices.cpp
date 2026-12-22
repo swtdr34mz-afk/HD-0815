@@ -129,6 +129,12 @@ inline float wtRead(int t, float pos, float phase, int mip)
 inline float fold(float x, float amount) { return std::sin(x * (1.0f + 7.0f * amount * std::sqrt(amount)) * (PI * 0.5f)); }
 
 inline float wrap(float p) { return p - std::floor(p); }
+/* a square with band-limited edges (naive ones fold their overtones back down, off the pitch) */
+inline float square(float p, float dt)
+{
+    dt = clampf(dt, 1e-6f, 0.45f);
+    return (p < 0.5f ? 1.0f : -1.0f) + BlepSquare::blep(p, dt) - BlepSquare::blep(wrap(p + 0.5f), dt);
+}
 inline float triOf(float p) { return 4.0f * std::fabs(p - 0.5f) - 1.0f; }
 } // namespace
 
@@ -163,6 +169,8 @@ void Voice::reset()
     ph = ph2 = ph3 = 0;
     for (auto &m : mph)
         m = 0;
+    hd1.reset();
+    hd2.reset();
     slapLeft = slapCtr = 0;
     slapEnvV = 0;
     res.reset();
@@ -313,7 +321,7 @@ float Voice::resonantSnare(const Knobs &kn, float f)
     if (mode == 2) {
         /* METAL: the snares are a ring of squares */
         ph3 = wrap(ph3 + fr * 3.17f * isr);
-        float a = ph3 < 0.5f ? 1.0f : -1.0f, b = wrap(ph * 5.43f) < 0.5f ? 1.0f : -1.0f;
+        float a = square(ph3, fr * 3.17f * isr), b = square(wrap(ph * 5.43f), fr * 5.43f * isr);
         n = a * b * 0.6f + rng.bi() * 0.4f;
     } else
         n = rng.bi();
@@ -394,12 +402,17 @@ float Voice::noiseHat(const Knobs &kn)
     if (mode == 1) {
         /* PULSE STACK: six squares, the classic metal ratios */
         static const float F[6] = {205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f};
-        x = 0.0f;
-        for (int k = 0; k < 6; ++k) {
-            mph[k] = wrap(mph[k] + F[k] * mult * 2.0f * isr);
-            x += mph[k] < 0.5f ? 1.0f : -1.0f;
+        float q[4];
+        for (float &o : q) {
+            o = 0.0f;
+            for (int k = 0; k < 6; ++k) {
+                const float dt = F[k] * mult * 2.0f * isr * 0.25f;
+                mph[k] = wrap(mph[k] + dt);
+                o += square(mph[k], dt);
+            }
         }
-        x *= 0.22f;
+        const float a = hd2.tick(q[0], q[1]), b = hd2.tick(q[2], q[3]);
+        x = hd1.tick(a, b) * 0.22f;
     } else
         x = rng.bi();
     /* RESONANCE: a peak the tune moves */
@@ -410,7 +423,7 @@ float Voice::noiseHat(const Knobs &kn)
         /* ROOM: four allpasses (a small, hard room) */
         static const int L[4] = {347, 541, 787, 1129};
         for (int k = 0; k < 4; ++k) {
-            int len = (int)(L[k] * sr / 48000.0f);
+            int len = std::min((int)(L[k] * sr / 48000.0f), AP - 1);
             int r = (apW[k] - len + AP) % AP;
             float dl = ap[k][r];
             float w = y + dl * 0.6f;
@@ -430,13 +443,18 @@ float Voice::metal(const Knobs &kn)
     if (mode == 0) {
         /* RING: two pairs of squares, ring modulated */
         static const float F[4] = {311.0f, 457.0f, 523.0f, 797.0f};
-        float s[4];
-        for (int k = 0; k < 4; ++k) {
-            float fk = F[k] * mult * (1.0f + inh * 0.37f * (float)k);
-            mph[k] = wrap(mph[k] + fk * isr);
-            s[k] = mph[k] < 0.5f ? 1.0f : -1.0f;
+        float q[4];
+        for (float &o : q) {
+            float s[4];
+            for (int k = 0; k < 4; ++k) {
+                const float dt = F[k] * mult * (1.0f + inh * 0.37f * (float)k) * isr * 0.25f;
+                mph[k] = wrap(mph[k] + dt);
+                s[k] = square(mph[k], dt);
+            }
+            o = (s[0] * s[1] + s[2] * s[3]) * 0.5f;
         }
-        y = (s[0] * s[1] + s[2] * s[3]) * 0.5f;
+        const float a = hd2.tick(q[0], q[1]), b = hd2.tick(q[2], q[3]);
+        y = hd1.tick(a, b);
     } else if (mode == 1) {
         /* FM BELL: a carrier, a modulator at an odd ratio (INHARM) */
         float fc = 620.0f * mult;
