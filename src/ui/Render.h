@@ -46,9 +46,6 @@ juce::Image renderKnob(float d, KnobStyle style, uint32_t seed, float sc, float 
 juce::Image renderRectButton(float w, float h, uint32_t seed, float sc, juce::Colour lit, float litAmount, bool dark);
 /* a round rubber button (d units), ring: a printed ring around it (transparent: none) */
 juce::Image renderRoundButton(float d, uint32_t seed, float sc, juce::Colour ring, juce::Colour lit, float litAmount, bool dark);
-/* a toggle switch, traced (40 x 54 units, its centre the switch's): position of positions (0 the lever up), one of
- * three variants (the nut turned, the lever a hair off), the panel's colour under it (its reflection) */
-juce::Image renderToggle(float sc, int position, int positions, int variant, juce::Colour panelUnder);
 /* a backlit step key (w x h units; its margin: shadowMargin(h)): frosted acrylic in a dark brushed bezel, an LED of
  * `colour` behind it, glow 0..1 (0: the smoky acrylic unlit); pressed 0..1 */
 juce::Image renderGlowKey(float w, float h, uint32_t seed, float sc, juce::Colour colour, float glow, float pressed);
