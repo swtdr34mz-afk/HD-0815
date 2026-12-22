@@ -104,6 +104,7 @@ Hd0815Processor::Hd0815Processor()
 {
     for (int p = 0; p < NPARAM; ++p)
         params[p] = apvts.getParameter(paramDef(p).id);
+    params[P_TEMPO]->addListener(&tempoTouch);
     for (int v = 0; v < NVOICE; ++v) {
         stepNow[v].store(-1);
         meter[v].store(0.0f);
@@ -404,10 +405,10 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     double hostPpq = 0.0;
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition()) {
-            if (auto b = pos->getBpm())
-                if (wrapperType != wrapperType_Standalone)
-                    bpm = *b;
             hostPlay = pos->getIsPlaying();
+            if (auto b = pos->getBpm())   /* playing with the host: always its tempo; else ours, once it was tapped or turned */
+                if (wrapperType != wrapperType_Standalone && ((hostPlay && followHost.load()) || !ownTempo.load()))
+                    bpm = *b;
             if (auto q = pos->getPpqPosition())
                 hostPpq = *q;
         }
@@ -452,6 +453,19 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
         for (int v = 0; v < NVOICE; ++v)
             vo[v] = voiceBuf[v].data();
     const double spb = t.bpm / 60.0 / getSampleRate();
+    /* nothing plays and everything has rung out: silence, the engine rests until something comes */
+    if (t.playing || !midi.isEmpty() || hitFifo.getNumReady() > 0)
+        quietFor = 0;
+    if (quietFor > (int)(3.0 * getSampleRate())) {
+        buffer.clear();
+        for (int v = 0; v < NVOICE; ++v) {
+            stepNow[v].store(-1);
+            meter[v].store(0.0f);
+            for (int k = 0; k < NKNOB; ++k)
+                knobShown[v][k].store(e.knobNow(v, k));
+        }
+        return;
+    }
     const juce::SpinLock::ScopedTryLockType lock(patLock);
     if (!lock.isLocked()) {
         Transport idle;
@@ -503,6 +517,13 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     }
     if (t.playing && !hostPlay)
         internalPpq += n * spb;
+    {
+        float pk = buffer.getMagnitude(0, n);
+        if (outs)
+            for (int v = 0; v < NVOICE; ++v)
+                pk = juce::jmax(pk, juce::FloatVectorOperations::findMaximum(vo[v], n), -juce::FloatVectorOperations::findMinimum(vo[v], n));
+        quietFor = pk < 1.0e-5f ? juce::jmin(quietFor + n, 1 << 29) : 0;   /* (-100 dBFS) */
+    }
     /* the voices' buses (each mono voice on both sides), the rest silent */
     for (int bus = 1; bus < getBusCount(false); ++bus) {
         auto ab = getBusBuffer(buffer, false, bus);
@@ -554,6 +575,7 @@ void Hd0815Processor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("midimap", gmMap.load() ? "GM" : "OLD");
     xml->setAttribute("mode", dawMode.load() ? "DAW" : "DAWLESS");
     xml->setAttribute("uiScale", (double)uiScale.load());
+    xml->setAttribute("ownTempo", ownTempo.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     {                                            /* SWTD Link: D4WN reads the voices and their knobs from here */
         static const char *const words[] = {"v1","v2","v3","v4"};
@@ -608,6 +630,8 @@ void Hd0815Processor::setStateInformation(const void *data, int sizeInBytes)
                 chain.push_back(juce::jlimit(0, NPATTERN - 1, s.getIntValue()));
     }
     muteMask = (uint32_t)xml->getIntAttribute("mutes", 0) & 15u;
+    ownTempo = xml->getBoolAttribute("ownTempo", false);
+    xml->removeAttribute("ownTempo");
     if (xml->hasAttribute("uiScale")) {
         uiScale = (float)xml->getDoubleAttribute("uiScale", 0.75);
         uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
