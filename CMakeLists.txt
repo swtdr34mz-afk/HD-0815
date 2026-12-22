@@ -70,7 +70,8 @@ juce_add_plugin(Hd0815
 
 juce_add_binary_data(Hd0815Data SOURCES
     fonts/FiraSans-SemiBold.ttf
-    fonts/FiraSans-Bold.ttf)
+    fonts/FiraSans-Bold.ttf
+    common/toggle/toggle-dark.png)
 
 set(HD0815_SOURCES
     src/PluginProcessor.cpp
@@ -78,7 +79,6 @@ set(HD0815_SOURCES
     src/ui/Panel.cpp
     src/ui/Render.cpp
     src/ui/ArtRender.cpp
-    src/ui/Toggle.cpp
     dsp/Engine.cpp
     dsp/Fx.cpp
     dsp/Voices.cpp

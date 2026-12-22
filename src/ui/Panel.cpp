@@ -4,6 +4,7 @@
 #include "../SwtdGesture.h"
 #include "Render.h"
 #include "Art.h"
+#include "../../common/SwtdToggle.h"
 #include "BinaryData.h"
 #include <cmath>
 #include <map>
@@ -41,7 +42,7 @@ constexpr float LANE_Y0 = 40.0f, LANE_DY = 164.0f, LANE_H = 150.0f;
 constexpr float BAR_Y0 = 696.0f, BAR_Y1 = 810.0f;
 constexpr float VKD = 36.0f;                    /* the lanes' knobs */
 constexpr float LKX[4] = {350.0f, 410.0f, 470.0f, 530.0f}, LKY[2] = {46.0f, 116.0f};
-constexpr float SW_X[3] = {98.0f, 168.0f, 238.0f}, SW_DY = 110.0f, SW_SIZE = 1.0f;
+constexpr float SW_X[3] = {98.0f, 168.0f, 238.0f}, SW_DY = 110.0f, SW_SIZE = 0.85f;
 constexpr float STEP_X0 = 606.0f, STEP_DX = 42.0f, STEP_W = 34.0f, STEP_H = 46.0f, STEP_DY = 74.0f;
 constexpr float TAP_X = 1318.0f;
 constexpr float FN_X0 = 344.0f, FN_DX = 72.0f, FN_Y = 758.0f;
@@ -237,10 +238,10 @@ struct Panel::Switch : juce::Component
     int n, pos = 0;
     uint32_t seed;
     bool inv = false;                              /* an ON / OFF switch: up is ON */
-    float size = 1.2f;                             /* (the traced switch's scale: 1 = 40 x 54 units) */
+    float size = 1.0f;                             /* (1: its washer 20 units wide) */
     Switch(juce::RangedAudioParameter *p, int positions, float cx, float cy, uint32_t sd) : param(p), n(positions), seed(sd)
     {
-        setBounds(juce::Rectangle<float>(cx - 24.0f, cy - 32.0f, 48.0f, 64.0f).getSmallestIntegerContainer());
+        setBounds(juce::Rectangle<float>(cx - 26.0f, cy - 32.0f, 52.0f, 64.0f).getSmallestIntegerContainer());
         att = std::make_unique<juce::ParameterAttachment>(*param, [this](float v) {
             pos = juce::jlimit(0, n - 1, (int)std::lround(param->convertTo0to1(v) * (float)(n - 1)));
             if (inv)
@@ -251,9 +252,13 @@ struct Panel::Switch : juce::Component
     }
     void paint(juce::Graphics &g) override
     {
-        /* the traced chrome switch: washer, hex nut, threaded bushing, the lever thrown, its shadow in the lamp's light */
-        art::toggleTraced(g, getLocalBounds().toFloat().getCentre(), size, pos, n, (int)(seed % 3u), false);
+        float lx, ly, lz;
+        art::lightVector(lx, ly, lz);                                              /* (the scene's lamp: the shadow falls away from it) */
+        toggles->load(BinaryData::toggledark_png, BinaryData::toggledark_pngSize);
+        toggles->draw(g, getLocalBounds().toFloat().getCentre(), size, swtd::ToggleSheet::way(pos, n, true), (int)(seed % 4u), lx > 0.1f, ly > 0.1f);
     }
+    bool hitTest(int x, int) override { return x >= 2 && x < getWidth() - 2; }     /* (its shadow is no switch) */
+    juce::SharedResourcePointer<swtd::ToggleSheet> toggles;
     void mouseDown(const juce::MouseEvent &e) override
     {
         if (e.mods.isPopupMenu()) {
@@ -1401,7 +1406,6 @@ void Panel::lightChanged(bool render)
 {
     if (render) {
         art::releaseRendered();
-        art::releaseToggles();
         bg = juce::Image();
         bgScale = 0.0f;
     }

@@ -46,7 +46,5 @@ void buttonBody(juce::Graphics &g, juce::Rectangle<float> r, bool dark, bool dow
 void led(juce::Graphics &g, juce::Point<float> c, float r, float on);
 
 /* a bat toggle traced in light: c its centre, size its scale (1: 40 x 54 units), position 0 the lever up */
-void toggleTraced(juce::Graphics &g, juce::Point<float> c, float size, int position, int positions, int variant, bool horizontal);
-void releaseToggles();
 
 } // namespace art
