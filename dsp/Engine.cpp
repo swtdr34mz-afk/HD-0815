@@ -160,7 +160,7 @@ void Engine::play(int v, Hit h)
     trigs[v].fetch_add(1, std::memory_order_relaxed);
 }
 
-void Engine::collect(const Pattern &pat, long long sFrom, long long sTo, double ppq0, double spb)
+void Engine::collect(const Pattern &pat, long long sFrom, long long sTo, double ppq0, double spb, bool locksOnly)
 {
     const double from = ppq0 + (double)sFrom * spb, to = ppq0 + (double)sTo * spb;
     const double Mb = std::max(1, (int)pat.master) * SIXTEENTH;
@@ -181,7 +181,7 @@ void Engine::collect(const Pattern &pat, long long sFrom, long long sTo, double 
                 if (j & 1)
                     base += late;
                 long long at = (long long)std::ceil((base - ppq0) / spb - 1e-6);
-                bool fire = st.on;
+                bool fire = st.on && !locksOnly;
                 if (fire && st.odds >= 1 && st.odds <= 8) {
                     long long pass = (c * per + j) / std::max(1, (int)tk.last);
                     fire = posModL(pass, ODDS_B[st.odds]) < ODDS_A[st.odds];
@@ -203,6 +203,61 @@ void Engine::collect(const Pattern &pat, long long sFrom, long long sTo, double 
             }
         }
     }
+}
+
+int leadStep(const Pattern &p, int tr, int at, long long *jOut)
+{
+    const Track &tk = p.t[tr];
+    const int per = (int)std::lround(1.0 / SPEED[clampT((int)tk.speed, 0, NSPEED - 1)]), u = at % std::max(1, (int)p.master);
+    if (u % std::max(1, per) != 0)
+        return -1;
+    const long long j = u / std::max(1, per);
+    if (jOut)
+        *jOut = j;
+    return trackIndex(tk, j, 0, tr);
+}
+
+int leadLength(const Pattern &p)
+{
+    for (int t = 0; t < NVOICE; ++t) {
+        const double per = 1.0 / SPEED[clampT((int)p.t[t].speed, 0, NSPEED - 1)];
+        bool any = false;
+        for (auto &x : p.s[t])
+            any = any || x.on;
+        if (any && (per < 0.999 || std::fabs(per - std::round(per)) > 1e-6 || p.t[t].dir == DIR_RND))
+            return 0;
+    }
+    return swtd::leadRound(16, std::max(1, (int)p.master));
+}
+
+bool Engine::hostHit(int v, int pattern, double beats)
+{
+    if (v < 0 || v >= NVOICE || pattern < 0 || pattern >= NPATTERN)
+        return false;
+    const Pattern &p = patterns[pattern];
+    const int all = std::max(16, leadLength(p));
+    const int at = grid.place(pattern, all, beats, [&](int k) { const int i = leadStep(p, v, k); return i >= 0 && p.s[v][i].on; });
+    if (at < 0)
+        return false;
+    active = pattern;
+    const Track &tk = p.t[v];
+    long long j = 0;
+    const Step &st = p.s[v][leadStep(p, v, at, &j)];
+    const long k16 = swtd::LeadGrid::sixteenth(beats);
+    const double d = SIXTEENTH / SPEED[clampT((int)tk.speed, 0, NSPEED - 1)], Mb = std::max(1, (int)p.master) * SIXTEENTH;
+    const long long per = (long long)std::ceil(Mb / d - 1e-9);
+    const long long c = (long long)std::floor((double)(k16 - grid.shift[pattern & 15]) * SIXTEENTH / Mb + 1e-9);
+    if (st.odds >= 1 && st.odds <= 8) {
+        if (posModL((c * per + j) / std::max(1, (int)tk.last), ODDS_B[st.odds]) >= ODDS_A[st.odds])
+            return true;
+    } else if (st.odds >= 9 && hash01(c * per + j, v, 0x0DD5u) >= PROB[st.odds - 9])
+        return true;
+    const double base = (double)k16 * SIXTEENTH + ((j & 1) ? (double)tk.shuffle / 15.0 * 0.5 * d : 0.0);
+    const float gv = grooveVel(tk.groove, j, v);
+    const int r = clampT((int)st.rat, 1, 5);
+    for (int k = 0; k < r; ++k)
+        due.push(base + (double)k * d / (double)r, v, {k == 0 ? &st : nullptr, k == 0 ? gv : gv * 0.85f});
+    return true;
 }
 
 void Engine::sequence(long long sFrom, long long sTo, double ppq0, double spb)
@@ -235,25 +290,40 @@ void Engine::process(float *L, float *R, int n, const Transport &t, float *const
     const double spb = t.bpm / 60.0 / sr;
     if (running) {
         if (!wasPlaying) {
+            owed = 0;
             chainPos = 0;
-            active = live.chainLen > 1 ? clampT(live.chain[0], 0, NPATTERN - 1) : stepOf(P_PATTERN, par[P_PATTERN]);
+            if (!led)                /* (led: the first note has said which) */
+                active = live.chainLen > 1 ? clampT(live.chain[0], 0, NPATTERN - 1) : stepOf(P_PATTERN, par[P_PATTERN]);
             lastSwitch = std::floor(t.ppq / SIXTEENTH + 1e-9) * SIXTEENTH;
         }
-        sequence(0, n, t.ppq, spb);
+        /* led: a rest's locks take hold as ever, the hits are the host's */
+        const double ppq = led ? t.ppq - grid.shift[active & 15] * SIXTEENTH : t.ppq;
+        if (led) {
+            collect(patterns[active], -owed, n, ppq, spb, true);
+            due.take(t.ppq + n * spb - 1.0e-9, [&](double at, int v, const Due &h) {
+                if (nev < MAXEV)
+                    ev[nev++] = Ev{(int)clampT((long long)std::ceil((at - t.ppq) / spb - 1e-6), 0LL, (long long)n - 1), (uint8_t)v, true, h.vel, h.step};
+            }, 2.0);
+        } else
+            sequence(-owed, n, t.ppq, spb);
+        owed = 0;
         const Pattern &pat = patterns[active];
         const double Mb = std::max(1, (int)pat.master) * SIXTEENTH;
-        const long long c = (long long)std::floor(t.ppq / Mb + 1e-9);
-        const double u = t.ppq - (double)c * Mb;
+        const long long c = (long long)std::floor(ppq / Mb + 1e-9);
+        const double u = ppq - (double)c * Mb;
         for (int tr = 0; tr < NVOICE; ++tr) {
             const double d = SIXTEENTH / SPEED[clampT((int)pat.t[tr].speed, 0, NSPEED - 1)];
             stepNow[tr].store(trackIndex(pat.t[tr], (long long)std::floor(u / d + 1e-9), c, tr));
         }
-    } else {
+    } else if (!t.playing) {
+        owed = 0;
         for (auto &s : stepNow)
             s.store(-1);
         if (wasPlaying)
             std::memset(lockNow, 0, sizeof lockNow);    /* stopped: the panel's knobs again */
     }
+    if (!t.playing || !led)
+        due.clear();
     wasPlaying = t.playing;
 
     for (int i = 1; i < nev; ++i) {

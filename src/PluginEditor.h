@@ -37,9 +37,10 @@ public:
     std::function<void(bool)> onLight;           /* the light changed (true: the panel made again) */
     /* the light as it was left (the settings), set before the panel is drawn */
     static void restoreLight();
+    juce::String tipAt(juce::Point<int> pt) const;
 
 private:
-    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_SCENE, B_LAMP, B_WARM, B_HARD, B_HQ, B_SMALLER, B_BIGGER, B_SETUP, NB };
+    enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_SCENE, B_LAMP, B_WARM, B_HARD, B_HQ, B_SMALLER, B_BIGGER, B_SETUP, B_UNDO, B_REDO, NB };
     int dragging = -1;
     float dragStart = 0.0f;
     juce::Point<float> lampPreview;
@@ -52,6 +53,7 @@ private:
     void saveDialog();
     Hd0815Processor &proc;
     juce::String shown;
+    int seenVersion = -1;
     std::unique_ptr<juce::AlertWindow> dialog;
 };
 } // namespace hdui
@@ -63,6 +65,7 @@ public:
     ~Hd0815Editor() override;
     void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0d0c0a)); }
     void resized() override;
+    bool keyPressed(const juce::KeyPress &k) override { return proc.history.key(k); }
     hdui::Panel &getPanel() { return panel; }
     szoom::Driver &getZoom() { return *zoom; }
 

@@ -1045,7 +1045,7 @@ void Panel::build()
             };
         } else if (i == 2) {
             k->lit = [this] { return proc.recording.load() ? 1.0f : 0.0f; };
-            k->onDown = [this] { proc.recording = !proc.recording.load(); };
+            k->onDown = [this] { if (!proc.recording.load()) proc.beforeRecording(); proc.recording = !proc.recording.load(); };
         } else {
             k->lit = [] { return 0.0f; };
             k->onDown = [this] {

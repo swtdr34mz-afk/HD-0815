@@ -4,6 +4,8 @@
  * the way: it plays, its state (patterns, locks, chain) is saved and loaded again, the panel's keys do what they
  * should, CC 74 leaves the CUTOFF knob where it is.
  *   Hd0815Shot out.png [scale] */
+#include "../common/tools/link_test.h"
+#include "../common/tools/undo_test.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "ui/Render.h"
@@ -11,9 +13,39 @@
 
 using namespace pk;
 
+/* SWTD Link: led by a host = alone; UNDO | REDO */
+static int linkTest()
+{
+    auto make = [](int blk) -> std::unique_ptr<juce::AudioProcessor> {
+        auto p = std::make_unique<Hd0815Processor>();
+        p->setPlayConfigDetails(0, p->getTotalNumOutputChannels(), 48000.0, blk);
+        p->prepareToPlay(48000.0, blk);
+        p->param(P_PATTERN)->setValueNotifyingHost(0.0f);
+        pk::Pattern a;
+        for (int s = 0; s < 16; s += 4) a.s[0][s].on = true;
+        a.s[0][10].on = true; a.s[0][10].rat = 3;
+        a.s[0][6].lock[VK_CUTOFF - KNOB0] = 40;                      /* a rest with a lock: a recorded movement */
+        a.s[1][4].on = a.s[1][12].on = a.s[1][13].on = true; a.s[1][12].odds = 2; a.s[1][13].odds = 11;
+        a.t[1].shuffle = 9; a.s[1][13].lock[0] = 200;
+        a.t[2].last = 6; a.t[2].dir = DIR_PP; a.s[2][0].on = a.s[2][3].on = true; a.t[2].groove = GR_B;
+        a.t[3].speed = 2; a.s[3][1].on = a.s[3][6].on = true; a.s[3][6].rat = 4; a.t[3].shuffle = 15;       /* half speed */
+        p->setPattern(0, a);
+        return p;
+    };
+    linktest::Machine m{make, [](juce::AudioProcessor &p, int i) { return static_cast<Hd0815Processor &>(p).trigs[i].load(); }, NVOICE, "BEAT"};
+    int fails = linktest::run(m);
+    auto ap = make(512);
+    auto &p = static_cast<Hd0815Processor &>(*ap);
+    fails += undotest::run(p.history, p, [&](int s) { auto x = p.patternCopy(2); x.s[0][s].on = !x.s[0][s].on; p.setPattern(2, x); },
+                           [&](int s) { return p.patternCopy(2).s[0][s].on; });
+    return fails;
+}
+
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (std::getenv("LINKTEST") != nullptr)
+        return linkTest();
     juce::String out = argc > 1 ? argv[1] : "shot.png";
     float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
     if (argc > 3) {

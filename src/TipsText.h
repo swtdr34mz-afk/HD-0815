@@ -4,6 +4,8 @@
 #include "SwtdHelp.h"
 
 static const swtd::TipText kTips[] = {
+    { "BAR UNDO", u8"One step back: steps, chain and kit. Ctrl/Cmd + Z." },
+    { "BAR REDO", u8"And forward again. Ctrl/Cmd + Shift + Z, or Ctrl + Y." },
     { "LANES 1 4 ENGINE", u8"The engine (1-3) and its flavour (A-C): folder, waves, boom, FM, snap, slap, string, hiss, metal, tape." },
     { "ENGINE", u8"The engine (1-3) and its flavour (A-C): folder, waves, boom, FM, snap, slap, string, hiss, metal, tape." },
     { "LANES 1 4 FLAVOR", u8"The engine (1-3) and its flavour (A-C): folder, waves, boom, FM, snap, slap, string, hiss, metal, tape." },
