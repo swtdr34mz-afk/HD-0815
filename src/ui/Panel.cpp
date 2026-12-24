@@ -9,6 +9,7 @@
 #include <cmath>
 #include <map>
 #include <tuple>
+#include "../../common/SwtdPicture.h"
 
 using namespace pk;
 using dfui::renderKnob;
@@ -1388,7 +1389,7 @@ void Panel::paint(juce::Graphics &g)
     const float full = juce::jlimit(0.5f, 3.0f, sharp.fullCapped(density, (float)W, (float)H, 6.0f));
     if (bg.isNull() || (!sharp.moving && std::fabs(full - bgScale) > 0.01f)) {
         bgScale = full;
-        bg = juce::Image(juce::Image::RGB, juce::jmax(1, (int)std::ceil(W * full)), juce::jmax(1, (int)std::ceil(H * full)), false);
+        bg = swtd::picture(juce::Image::RGB, juce::jmax(1, (int)std::ceil(W * full)), juce::jmax(1, (int)std::ceil(H * full)), false);
         juce::Graphics bgG(bg);
         bgG.addTransform(juce::AffineTransform::scale(full));
         paintFace(bgG, full);

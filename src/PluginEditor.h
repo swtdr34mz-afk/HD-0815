@@ -13,6 +13,7 @@
 #include "SectionZoom.h"
 #include "ui/Panel.h"
 #include "ui/Art.h"
+#include "../common/SwtdPicture.h"
 
 namespace hdui
 {
@@ -79,4 +80,5 @@ private:
 /* tooltips (the control under the mouse: its name and the manual's line) and the ? button (SwtdHelp.h) */
     swtd::Tips tips { this, "hd-0815", kTips };
     swtd::HelpButton help { "hd-0815" };
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
 };
