@@ -10,6 +10,8 @@
 #include <atomic>
 #include "Engine.h"
 #include "SwtdDrag.h"
+#include "SwtdLink.h"
+#include "../common/SwtdUndo.h"
 
 class Hd0815Processor : public juce::AudioProcessor
 {
@@ -69,6 +71,14 @@ public:
        output only there), the MIDI map (GM, or the old 36..39), DAWLESS (the sequencer plays) or DAW (it stays quiet,
        the DAW plays the voices by notes) */
     std::atomic<bool> splitOuts{false}, gmMap{true}, dawMode{false};
+    std::atomic<bool> beat{false};              /* D4WN's BEAT leads: it says when, this machine adds the steps' details (SWTD Link) */
+
+    /* UNDO | REDO: every change of a pattern, the chain or the kit (message thread) */
+    swtd::History history;
+    void beforePattern(int i, const char *what);
+    void beforeRecording();     /* what gets played in, whatever pattern the chain is on: one step back */
+    void beforeChain();
+    void beforeKit();
     int noteOf(int v) const { return gmMap.load() ? pk::VOICE_GM[v] : pk::VOICE_NOTE[v]; }
     std::atomic<uint32_t> muteMask{0};
     std::atomic<juce::uint32> midiSeen{0};
@@ -128,6 +138,9 @@ private:
     std::array<KeyHit, 64> hits;
 
     void handleMidi(const juce::MidiMessage &m);
+    bool hostMessage(const juce::MidiMessage &m);
+    void writeLink(juce::XmlElement &xml) const;
+    swtd::link::LateMidi waiting;                    /* (notes that came while the panel was writing a pattern) */
     void recordHit(int voice, double ppq);
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     static BusesProperties buses();

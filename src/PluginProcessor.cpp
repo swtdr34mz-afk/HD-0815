@@ -141,6 +141,8 @@ void Hd0815Processor::setCurrentProgram(int index)
 {
     if (index < 0 || index >= getNumPrograms())
         return;
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        beforeKit();
     currentKit = index;
     kitLoaded = kitOf(index);
     for (int p = 0; p < NKITPARAM; ++p)
@@ -239,6 +241,7 @@ int Hd0815Processor::saveKit(const juce::String &name)
 /* ------------------------------------------------------------------------------- the chain, recording */
 void Hd0815Processor::chainAppend(int pattern)
 {
+    beforeChain();
     const juce::SpinLock::ScopedLockType l(patLock);
     if ((int)chain.size() < 16)
         chain.push_back(juce::jlimit(0, NPATTERN - 1, pattern));
@@ -246,6 +249,7 @@ void Hd0815Processor::chainAppend(int pattern)
 
 void Hd0815Processor::chainClear()
 {
+    beforeChain();
     const juce::SpinLock::ScopedLockType l(patLock);
     chain.clear();
 }
@@ -308,8 +312,60 @@ Pattern Hd0815Processor::patternCopy(int i) const
     return engine->patterns[juce::jlimit(0, NPATTERN - 1, i)];
 }
 
+void Hd0815Processor::beforePattern(int i, const char *what)
+{
+    history.before("pattern " + juce::String(i), what, [this, i]() -> swtd::History::Restore {
+        return [this, i, p = std::make_shared<Pattern>(patternCopy(i))] {
+            const juce::SpinLock::ScopedLockType l(patLock);
+            engine->patterns[i] = *p;
+        };
+    });
+}
+
+void Hd0815Processor::beforeRecording()
+{
+    history.close();
+    history.before("recording", "RECORDING", [this]() -> swtd::History::Restore {
+        auto all = std::make_shared<std::vector<Pattern>>();
+        for (int i = 0; i < NPATTERN; ++i) all->push_back(patternCopy(i));
+        return [this, all] {
+            const juce::SpinLock::ScopedLockType l(patLock);
+            for (int i = 0; i < NPATTERN; ++i) engine->patterns[i] = (*all)[(size_t)i];
+        };
+    });
+    history.close();
+}
+
+void Hd0815Processor::beforeChain()
+{
+    history.before("chain", "CHAIN", [this]() -> swtd::History::Restore {
+        return [this, c = chainCopy()] { const juce::SpinLock::ScopedLockType l(patLock); chain = c; };
+    });
+}
+
+void Hd0815Processor::beforeKit()
+{
+    history.before("kit", "KIT", [this]() -> swtd::History::Restore {
+        std::vector<float> v;
+        for (int p = 0; p < NKITPARAM; ++p) v.push_back(params[p]->getValue());
+        return [this, v, k = currentKit.load(), base = kitLoaded] {
+            currentKit = k;
+            kitLoaded = base;
+            for (int p = 0; p < NKITPARAM; ++p)
+                if (params[p]->getValue() != v[(size_t)p]) {
+                    swtd::gestureBegin(params[p]);
+                    params[p]->setValueNotifyingHost(v[(size_t)p]);
+                    swtd::gestureEnd(params[p]);
+                }
+        };
+    });
+}
+
 void Hd0815Processor::setPattern(int i, const Pattern &p)
 {
+    i = juce::jlimit(0, NPATTERN - 1, i);
+    { const Pattern now = patternCopy(i); if (std::memcmp(&now, &p, sizeof(Pattern)) == 0) return; }
+    beforePattern(i, "STEPS");
     const juce::SpinLock::ScopedLockType l(patLock);
     engine->patterns[juce::jlimit(0, NPATTERN - 1, i)] = p;
 }
@@ -324,8 +380,81 @@ void Hd0815Processor::hit(int voice, float vel)
     }
 }
 
+/* SWTD Link, for a host that leads: every pattern in use (the first 16) and the chain as the song */
+void Hd0815Processor::writeLink(juce::XmlElement &xml) const
+{
+    using namespace swtd::link;
+    std::vector<swtd::link::Pattern> ps;
+    std::vector<Part> parts;
+    const auto ch = chainCopy();
+    const bool song = ch.size() > 1;
+    const int cur = stepOf(P_PATTERN, params[P_PATTERN]->getValue());
+    auto fit = [this](int i) { return i < 16 ? leadLength(patternCopy(i)) : 0; };
+    auto nameOf = [](int i) { return juce::String::charToString((juce::juce_wchar)('A' + i / 16)) + juce::String(i % 16 + 1); };
+    bool fits = true;
+    if (song)
+        for (int i : ch) {
+            const int len = i < 16 ? (int)patternCopy(i).master : 0;
+            fits = fits && fit(i) > 0 && len % 16 == 0;
+            Part q;
+            q.name = nameOf(i); q.pattern = i; q.bars = juce::jmax(1, len / 16);
+            parts.push_back(q);
+        }
+    else
+        fits = fit(cur) > 0;
+    if (!fits) { whole(xml, false); return; }            /* (a speed or a direction no grid can show: it plays itself) */
+    auto add = [&](int i) {
+        const pk::Pattern p = patternCopy(i);
+        swtd::link::Pattern q;
+        q.n = i; q.length = leadLength(p);
+        q.name = juce::String(p.name).trim();
+        if (q.name.isEmpty()) q.name = nameOf(i);
+        for (int t = 0; t < NVOICE; ++t) {
+            Row w;
+            w.note = noteOf(t);
+            for (int s = 0; s < q.length; ++s) {
+                const int k = leadStep(p, t, s);
+                w.steps.push_back(k >= 0 && p.s[t][k].on ? 100 : 0);
+                w.chance.push_back(100);
+            }
+            q.rows.push_back(w);
+        }
+        if (!p.empty() || i == cur) ps.push_back(q);
+    };
+    if (cur < 16 && fit(cur) > 0) add(cur);
+    for (int i = 0; i < 16; ++i)
+        if (i != cur && fit(i) > 0) add(i);
+    whole(xml, true, ps, parts);
+}
+
+/* SWTD Link: a voice of one of the patterns as the host has it now, or a pattern copied with everything in it (audio
+   thread, under the lock). A track has 16 steps: where the host's grid shows one several times, the place that changed
+   counts, and the others follow it */
+bool Hd0815Processor::hostMessage(const juce::MidiMessage &m)
+{
+    int pn = 0, note = 0, len = 0;
+    juce::uint8 vel[64], prob[64];
+    const int kind = swtd::link::readHost(m, pn, note, len, vel, prob, 64);
+    if (kind == 0) return false;
+    if (kind == 3) { engine->patterns[note] = engine->patterns[pn]; return true; }
+    pk::Pattern &p = engine->patterns[pn];
+    const pk::Pattern was = p;
+    for (int t = 0; t < NVOICE; ++t)
+        if (noteOf(t) == note)
+            for (int i = 0; i < len; ++i) {
+                const int k = leadStep(was, t, i);
+                if (k >= 0 && was.s[t][k].on != (vel[i] > 0)) p.s[t][k].on = vel[i] > 0;
+            }
+    return true;
+}
+
 void Hd0815Processor::handleMidi(const juce::MidiMessage &m)
 {
+    if (m.isSysEx()) { hostMessage(m); return; }
+    if (engine->led && m.isNoteOn())
+        for (int v = 0; v < NVOICE; ++v)
+            if (m.getNoteNumber() == noteOf(v) && engine->hostHit(v, m.getChannel() - 1, blockPpq))
+                return;
     if (m.isController() && m.getControllerNumber() == 74) {
         /* CC 74: every CUTOFF moved around its knob (64: where the knobs are) - the knobs stay free */
         engine->live.cutoffShift = ((float)m.getControllerValue() - 64.0f) / 127.0f;
@@ -412,7 +541,14 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
             if (auto q = pos->getPpqPosition())
                 hostPpq = *q;
         }
+    const bool dawPlays = hostPlay;
     if (wrapperType == wrapperType_Standalone || !followHost.load())
+        hostPlay = false;
+    const bool standalone = wrapperType == wrapperType_Standalone;
+    e.led = beat.load() && dawPlays && !standalone;   /* (linked and the DAW stands: PLAY plays the own pattern, to try things) */
+    if (e.led)
+        hostPlay = true;
+    else if (beat.load())
         hostPlay = false;
     if (dawMode.load()) {                        /* (DAW: the sequencer quiet, the notes play the voices) */
         hostPlay = false;
@@ -468,7 +604,13 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     }
     const juce::SpinLock::ScopedTryLockType lock(patLock);
     if (!lock.isLocked()) {
+        /* the panel is writing a pattern this instant: its steps and notes come with the next block */
+        waiting.keep(midi, n, t.ppq);
+        if (t.playing)
+            e.owed += n;
         Transport idle;
+        idle.playing = t.playing;
+        idle.bpm = 0.0;
         e.process(mainL, mainR, n, idle, outs ? vo : nullptr);
     } else {
         {
@@ -503,6 +645,7 @@ void Hd0815Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
                 off[v] = vo[v] ? vo[v] + from : nullptr;
             e.process(mainL + from, mainR ? mainR + from : nullptr, to - from, seg, outs ? off : nullptr);
         };
+        waiting.give(spb, [this](const juce::MidiMessage &m, double beats) { blockPpq = beats; handleMidi(m); });
         for (const auto meta : midi) {
             int pos = juce::jlimit(0, n, meta.samplePosition);
             if (pos > at) {
@@ -573,7 +716,7 @@ void Hd0815Processor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("kit", currentKit.load());
     xml->setAttribute("outs", splitOuts.load() ? "SPLIT" : "MIX");
     xml->setAttribute("midimap", gmMap.load() ? "GM" : "OLD");
-    xml->setAttribute("mode", dawMode.load() ? "DAW" : "DAWLESS");
+    xml->setAttribute("mode", beat.load() ? "BEAT" : dawMode.load() ? "DAW" : "DAWLESS");
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("ownTempo", ownTempo.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
@@ -587,8 +730,8 @@ void Hd0815Processor::getStateInformation(juce::MemoryBlock &destData)
             v.params = swtd::link::knobs(*this, juce::StringArray::fromTokens(words[i], " ", ""));
             vs.push_back(v);
         }
-        swtd::link::write(*xml, vs, "mode", "DAW");
-        
+        swtd::link::write(*xml, vs, "mode", "BEAT");
+        writeLink(*xml);
     }
     copyXmlToBinary(*xml, destData);
 }
@@ -640,6 +783,9 @@ void Hd0815Processor::setStateInformation(const void *data, int sizeInBytes)
     splitOuts = xml->getStringAttribute("outs", "MIX") == "SPLIT";
     gmMap = xml->getStringAttribute("midimap", "OLD") == "GM";   /* (a project from before keeps the old map) */
     dawMode = xml->getStringAttribute("mode", "DAWLESS") == "DAW";
+    beat = xml->getStringAttribute("mode") == "BEAT";
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        history.clear();
     for (auto *a : {"outs", "midimap", "mode"})
         xml->removeAttribute(a);
     for (auto *a : {"patterns", "chain", "mutes", "uiScale", "uiScaleSet", "kit"})

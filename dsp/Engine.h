@@ -9,6 +9,7 @@
 #include <vector>
 #include "Voices.h"
 #include "Pattern.h"
+#include "../common/SwtdLead.h"
 #include "Fx.h"
 
 namespace pk
@@ -38,6 +39,11 @@ public:
     /* a voice played now (MIDI, a tap key) */
     void play(int v, Hit h);
     /* n samples into L/R (the same: the Perkons is mono) and, if given, each voice's own output */
+    /* A HOST LEADS (D4WN's BEAT, SWTD Link): it says with a note when a step of a pattern plays; the ratchets, odds, locks,
+       shuffle and groove come from here. beats: the note's place in the song. false: the pattern has no hit there */
+    int owed = 0;                         /* samples the last blocks left out (a pattern was being written): their steps come now */
+    bool led = false;
+    bool hostHit(int voice, int pattern, double beats);
     void process(float *L, float *R, int n, const Transport &t, float *const *voiceOut = nullptr);
     unsigned splitMask = 0;               /* OUTS SPLIT: the voices on their own output, out of the main mix */
 
@@ -86,18 +92,26 @@ private:
     static constexpr int MAXEV = 512;
     Ev ev[MAXEV];
     int nev = 0;
+    struct Due { const Step *step; float vel; };
+    swtd::LeadGrid grid;
+    swtd::LeadQueue<Due> due;
     int active = 0, chainPos = 0;
     bool wasPlaying = false;
     double lastSwitch = -1.0, ppqNow = 0.0;
     bool sync = false;
     double spbNow = 0.0;
 
-    void collect(const Pattern &pat, long long sFrom, long long sTo, double ppq0, double spb);
+    void collect(const Pattern &pat, long long sFrom, long long sTo, double ppq0, double spb, bool locksOnly = false);
     void sequence(long long sFrom, long long sTo, double ppq0, double spb);
     void knobs(int v, float lfoV, Knobs &k);
     void switches();
 };
 
 int trackIndex(const Track &t, long long j, long long cycle, int track);
+/* for a host that shows a pattern as a grid of sixteenths: how many until everything is round, in whole bars (0: longer than
+ * 64, or a track that no grid can show - its speed, its direction random), and the step a track is on at one of them (-1:
+ * between two steps). j: the track's own count since its last start */
+int leadLength(const Pattern &p);
+int leadStep(const Pattern &p, int track, int at, long long *j = nullptr);
 float grooveVel(int groove, long long j, int track);
 } // namespace pk
