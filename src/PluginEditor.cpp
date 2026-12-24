@@ -13,7 +13,7 @@ const juce::Colour YELLOW(0xffd8d4cc), AMBER(0xffff4a2a);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 400}, {520, 84}, {700, 104}, {812, 44}, {866, 32}, {960, 32}, {1060, 112}, {1286, 46}, {1340, 46}, {1180, 64}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 262}, {382, 70}, {700, 104}, {812, 44}, {866, 32}, {960, 32}, {1060, 112}, {1286, 46}, {1340, 46}, {1180, 64}, {466, 72}, {544, 72}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -21,7 +21,8 @@ void Bar::timerCallback()
 {
     int n = proc.getCurrentProgram();
     auto t = juce::String(n + 1).paddedLeft('0', 2) + "  " + proc.getProgramName(n) + (proc.kitEdited() ? "  *" : "");
-    if (t != shown) {
+    if (t != shown || seenVersion != proc.history.version) {
+        seenVersion = proc.history.version;
         shown = t;
         repaint();
     }
@@ -97,16 +98,17 @@ void Bar::paint(juce::Graphics &g)
         g.drawRoundedRectangle(r, 5.0f, 1.2f);
         g.setColour(juce::Colour(0xffeae2d2));
         g.setFont(font(17.0f, true));
+        if ((b == B_UNDO && !proc.history.canUndo()) || (b == B_REDO && !proc.history.canRedo()))
+            g.setColour(juce::Colour(0xff7a746a));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
-                         : b == B_SAVE ? "SAVE" : b == B_SMALLER ? "A-" : b == B_BIGGER ? "A+"
+                         : b == B_SAVE ? "SAVE" : b == B_UNDO ? "UNDO" : b == B_REDO ? "REDO" : b == B_SMALLER ? "A-" : b == B_BIGGER ? "A+"
                          : b == B_SCENE ? juce::String(art::sceneName(art::light().scene)) + (art::light().custom ? " *" : "")
-                         : b == B_SETUP ? (proc.dawMode.load() ? juce::String("DAW") : juce::String("SETUP"))
+                         : b == B_SETUP ? (proc.dawMode.load() || proc.beat.load() ? juce::String("DAW") : juce::String("SETUP"))
                          : (art::isHQ() ? "GFX: HQ" : "GFX: SQ");
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
     g.setColour(YELLOW);
     g.setFont(font(15.0f, true));
-    g.drawText("KIT", juce::Rectangle<float>(612, 0, 40, (float)H), juce::Justification::centredLeft);
     g.drawText("LIGHT", juce::Rectangle<float>(648, 0, 50, (float)H), juce::Justification::centredLeft);
     g.drawText("SIZE", juce::Rectangle<float>(1246, 0, 36, (float)H), juce::Justification::centredRight);
     g.setColour(juce::Colour(0xff8f8676));
@@ -177,6 +179,8 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_NEXT: proc.setCurrentProgram((proc.getCurrentProgram() + 1) % n); break;
     case B_KIT: kitMenu(); break;
     case B_SAVE: saveDialog(); break;
+    case B_UNDO: proc.history.undo(); break;
+    case B_REDO: proc.history.redo(); break;
     case B_SCENE: {
         auto l = art::scene((art::light().scene + 1) % art::NSCENES);
         applyLight(l, true);
@@ -185,8 +189,9 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_SETUP: {   /* the drum update's settings: MODE, OUTS, the MIDI map (each kept with the project) */
         juce::PopupMenu m;
         m.addSectionHeader("MODE");
-        m.addItem(1, "DAWLESS - the sequencer plays", true, !proc.dawMode.load());
+        m.addItem(1, "DAWLESS - the sequencer plays", true, !proc.dawMode.load() && !proc.beat.load());
         m.addItem(2, "DAW - the DAW plays the voices by notes", true, proc.dawMode.load());
+        if (proc.beat.load()) m.addItem(9, "BEAT - D4WN leads this machine", false, true);
         m.addSectionHeader("OUTS");
         m.addItem(3, "MIX - every voice in the main output", true, !proc.splitOuts.load());
         m.addItem(4, "SPLIT - a voice with its own output only there", true, proc.splitOuts.load());
@@ -197,7 +202,7 @@ void Bar::mouseDown(const juce::MouseEvent &e)
         m.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(box(B_SETUP).toNearestInt())), [self](int r) {
             if (self == nullptr || r <= 0) return;
             auto &p = self->proc;
-            if (r <= 2) p.dawMode = r == 2; else if (r <= 4) p.splitOuts = r == 4; else p.gmMap = r == 5;
+            if (r <= 2) { p.dawMode = r == 2; p.beat = false; } else if (r <= 4) p.splitOuts = r == 4; else p.gmMap = r == 5;
             self->repaint();
         });
         break;
@@ -225,6 +230,12 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     timerCallback();
     repaint();
 }
+
+juce::String Bar::tipAt(juce::Point<int> pt) const
+{
+    return box(B_UNDO).contains(pt.toFloat()) ? "BAR UNDO" : box(B_REDO).contains(pt.toFloat()) ? "BAR REDO" : "";
+}
+
 float Bar::knobValue(int b) const
 {
     const auto &L = art::light();
@@ -308,6 +319,7 @@ void Bar::mouseDoubleClick(const juce::MouseEvent &e)
 
 Hd0815Editor::Hd0815Editor(Hd0815Processor &p) : AudioProcessorEditor(p), proc(p), panel((hdui::Bar::restoreLight(), p))
 {
+    setWantsKeyboardFocus(true);
     bar.onLight = [this](bool render) { panel.lightChanged(render); };
     addAndMakeVisible(bar);
     addAndMakeVisible(holder);
@@ -341,8 +353,8 @@ Hd0815Editor::Hd0815Editor(Hd0815Processor &p) : AudioProcessorEditor(p), proc(p
     addAndMakeVisible(help);
     help.place(0.86f, -(hdui::Bar::H * 0.5f / (float)hdui::Panel::W), 26.0f / (float)hdui::Panel::W);
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
-        juce::ignoreUnused(c, pt);
         swtd::Found f;
+        if (&c == &bar) { f.label = bar.tipAt(pt); return f; }
         for (auto *k = &c; k != nullptr && k != this; k = k->getParentComponent()) {
             if (dynamic_cast<hdui::Panel *>(k->getParentComponent()) == nullptr) continue;
             if (auto *p = hdui::Panel::paramOf(*k)) { f.param = p; f.label = k->getName(); break; }
