@@ -7,7 +7,9 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
-- UNDO and REDO in the top bar, for steps, chain and kit (Ctrl/Cmd + Z, with Shift to go forward). [minor] <!-- no-announce -->
+
+## 1.6
+- UNDO and REDO in the top bar, for steps, chain and kit (Ctrl/Cmd + Z, with Shift to go forward). <!-- no-announce -->
 - In D4WN, BEAT shows the pattern and plays your chain as the song: the machine adds its ratchets, odds, locks, shuffle and groove. <!-- no-announce -->
 - Fix: a step or a note that came just while you edited the pattern is played, not lost. <!-- no-announce -->
 
