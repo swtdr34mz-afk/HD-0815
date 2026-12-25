@@ -1,0 +1,25 @@
+{
+  "swtdCard": 1,
+  "plugin": "HD-0815",
+  "shelf": "DRUM",
+  "kind": "drums",
+  "tile": {
+    "code": "HD",
+    "name": "HD-0815",
+    "body": "#15171a",
+    "accent": "#e8e8e8"
+  },
+  "pitch": "none",
+  "beat": true,
+  "tip": {
+    "roles": [
+      "drums",
+      "weird"
+    ],
+    "genres": [
+      "weird",
+      "techno"
+    ],
+    "text": "HD-0815 for wild synthesized percussion."
+  }
+}

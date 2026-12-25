@@ -425,6 +425,9 @@ void Hd0815Processor::writeLink(juce::XmlElement &xml) const
     for (int i = 0; i < 16; ++i)
         if (i != cur && fit(i) > 0) add(i);
     whole(xml, true, ps, parts);
+    std::vector<int> none;
+    for (int i = 0; i < 16; ++i) if (fit(i) == 0) none.push_back(i);       /* (no grid can show it: a host must not write over it) */
+    swtd::link::taken(xml, none);
 }
 
 /* SWTD Link: a voice of one of the patterns as the host has it now, or a pattern copied with everything in it (audio

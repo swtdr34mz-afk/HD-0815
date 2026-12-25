@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- In D4WN: patterns BEAT can't show (a speed or direction of their own) are safe now. BEAT could take one for an empty pattern and write over it <!-- no-announce -->
 
 ## 1.7
 - Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->
