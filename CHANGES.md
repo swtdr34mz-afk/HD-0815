@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.8
 - In D4WN: patterns BEAT can't show (a speed or direction of their own) are safe now. BEAT could take one for an empty pattern and write over it <!-- no-announce -->
 
 ## 1.7
