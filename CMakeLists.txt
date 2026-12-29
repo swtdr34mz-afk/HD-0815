@@ -111,7 +111,7 @@ if(HD0815_SNAPSHOT)
     juce_add_console_app(Hd0815Shot PRODUCT_NAME "Hd0815Shot")
     target_sources(Hd0815Shot PRIVATE tools/snapshot.cpp ${HD0815_SOURCES})
     target_include_directories(Hd0815Shot PRIVATE dsp src swtd-drag)
-    target_compile_definitions(Hd0815Shot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+    target_compile_definitions(Hd0815Shot PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(Hd0815Shot PRIVATE Hd0815Data juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()

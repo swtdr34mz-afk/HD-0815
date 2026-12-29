@@ -135,8 +135,10 @@ void Bar::kitMenu()
     m.addSeparator();
     m.addItem(10000, "Open the kits folder");
     m.addItem(10001, "Read the kits folder again");
+    juce::Component::SafePointer<Bar> sp(this);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(box(B_KIT).toNearestInt())),
-                    [this](int r) {
+                    [this, sp](int r) {
+                        if (sp == nullptr) return;   /* (the window was closed while the menu was open) */
                         if (r == 10000) {
                             auto f = Hd0815Processor::kitFolder();
                             f.createDirectory();
@@ -156,7 +158,9 @@ void Bar::saveDialog()
     dialog->addTextEditor("name", suggest.startsWith("MY ") ? suggest : "MY " + suggest, "Name");
     dialog->addButton("SAVE", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    dialog->enterModalState(true, juce::ModalCallbackFunction::create([this](int r) {
+    juce::Component::SafePointer<Bar> sp(this);
+    dialog->enterModalState(true, juce::ModalCallbackFunction::create([this, sp](int r) {
+        if (sp == nullptr) return;                   /* (the window was closed while the dialog was open) */
         if (r == 1 && dialog) {
             auto name = dialog->getTextEditorContents("name");
             if (proc.saveKit(name) < 0)

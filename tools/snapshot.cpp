@@ -11,6 +11,10 @@
 #include "ui/Render.h"
 #include "ui/Art.h"
 
+#if JUCE_LINUX
+#include <dlfcn.h>
+#endif
+
 using namespace pk;
 
 /* SWTD Link: led by a host = alone; UNDO | REDO */
@@ -41,11 +45,42 @@ static int linkTest()
     return fails;
 }
 
+/* the window closed while the kit menu or the SAVE dialog is open (as a DAW does it): nothing touches it afterwards */
+static int windowTest()
+{
+    int fails = 0;
+#if JUCE_LINUX
+    /* (xvfb has no window manager: an X error about that must not end the test, as it does not end a DAW) */
+    using Handler = int (*)(void *, void *);
+    if (void *x11 = dlopen("libX11.so.6", RTLD_LAZY))
+        if (auto set = (Handler(*)(Handler))dlsym(x11, "XSetErrorHandler"))
+            set([](void *, void *) { return 0; });
+#endif
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr)
+        for (float x : {0.0f, 1.0f}) {
+            Hd0815Processor pp;
+            auto e2 = std::make_unique<Hd0815Editor>(pp);
+            e2->addToDesktop(juce::ComponentPeer::windowHasTitleBar | juce::ComponentPeer::windowAppearsOnTaskbar);
+            e2->setVisible(true);
+            auto *mm = juce::MessageManager::getInstance();
+            mm->runDispatchLoopUntil(200);
+            const int before = juce::ModalComponentManager::getInstance()->getNumModalComponents();
+            if (x < 0.5f) e2->getBar().openKitMenu(); else e2->getBar().openSaveDialog();
+            const bool opened = juce::ModalComponentManager::getInstance()->getNumModalComponents() > before;
+            e2.reset();
+            mm->runDispatchLoopUntil(400);
+            const bool shut = juce::ModalComponentManager::getInstance()->getNumModalComponents() == before;
+            std::printf("closed with the %s open: %s\n", x < 0.5f ? "kit menu" : "SAVE dialog", opened && shut ? "ok" : "FAIL");
+            if (!opened || !shut) fails++;
+        }
+    return fails;
+}
+
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     if (std::getenv("LINKTEST") != nullptr)
-        return linkTest();
+        return linkTest() + windowTest();
     juce::String out = argc > 1 ? argv[1] : "shot.png";
     float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
     if (argc > 3) {
