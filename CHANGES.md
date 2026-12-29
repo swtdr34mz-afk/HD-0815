@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.9
 - Fix: closing the window while the kit menu or the SAVE dialog is open no longer crashes the DAW
 
 ## 1.8
