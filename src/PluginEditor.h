@@ -38,6 +38,8 @@ public:
     /* the light as it was left (the settings), set before the panel is drawn */
     static void restoreLight();
     juce::String tipAt(juce::Point<int> pt) const;
+    void openKitMenu() { kitMenu(); }             /* (for the tests) */
+    void openSaveDialog() { saveDialog(); }
 
 private:
     enum { B_PREV, B_NEXT, B_KIT, B_SAVE, B_SCENE, B_LAMP, B_WARM, B_HARD, B_HQ, B_SMALLER, B_BIGGER, B_SETUP, B_UNDO, B_REDO, NB };
@@ -67,6 +69,7 @@ public:
     void resized() override;
     bool keyPressed(const juce::KeyPress &k) override { return proc.history.key(k); }
     hdui::Panel &getPanel() { return panel; }
+    hdui::Bar &getBar() { return bar; }
     szoom::Driver &getZoom() { return *zoom; }
 
 private:

@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: closing the window while the kit menu or the SAVE dialog is open no longer crashes the DAW
 
 ## 1.8
 - In D4WN: patterns BEAT can't show (a speed or direction of their own) are safe now. BEAT could take one for an empty pattern and write over it <!-- no-announce -->
