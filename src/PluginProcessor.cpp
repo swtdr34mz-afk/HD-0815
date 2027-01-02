@@ -807,4 +807,38 @@ void Hd0815Processor::setStateInformation(const void *data, int sizeInBytes)
     kitLoaded = kitOf(currentKit.load());
 }
 
+/* ---------------------------------------------------------------------------------------- the stems --- */
+swtd::stems::Job Hd0815Processor::stemJob()
+{
+    double bpm = lastBpm.load();
+    if (bpm < 20.0 || bpm > 400.0) bpm = bpmOf(params[P_TEMPO]->getValue());
+    swtd::stems::Job j;
+    j.product = "HD-0815";
+    j.bpm = bpm;
+    const auto ch = chainCopy();
+    j.song = ch.size() > 1;
+    if (j.song) {
+        j.beats = 0.0;
+        for (int p : ch) j.beats += juce::jmax(1, (int)patternCopy(p).master) * 0.25;
+        j.name = "Chain";
+    } else {
+        const int pat = stepOf(P_PATTERN, params[P_PATTERN]->getValue());
+        const Pattern pc = patternCopy(pat);
+        j.beats = juce::jmax(1, (int)pc.master) * 0.25;
+        j.name = juce::String(pc.name).trim();
+        if (j.name.isEmpty()) j.name = "Pattern " + juce::String(pat + 1);
+    }
+    return j;
+}
+
+void Hd0815Processor::stemSetup(juce::AudioProcessor &copy, bool split)
+{
+    auto &c = static_cast<Hd0815Processor &>(copy);
+    c.followHost = true;
+    c.beat = false;
+    c.dawMode = false;
+    c.splitOuts = split;
+    c.muteMask = muteMask.load();
+}
+
 juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new Hd0815Processor(); }
