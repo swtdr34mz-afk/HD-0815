@@ -642,8 +642,15 @@ Panel::Panel(Hd0815Processor &p) : proc(p)
         k->fontFn = [](float h) { return font(h, true); };
         addAndMakeVisible(*k);
     }
-    dragWav->setBounds(1530, 720, 84, 28);
-    dragMidi->setBounds(1530, 758, 84, 28);
+    dragWav->setBounds(1530, 706, 84, 25);
+    dragMidi->setBounds(1530, 736, 84, 25);
+    /* STEMS: every voice as its own WAV (common/SwtdStems.h) */
+    stems.body = dragWav->body;
+    stems.text = dragWav->text;
+    stems.lit = dragWav->lit;
+    stems.fontFn = dragWav->fontFn;
+    stems.setBounds(1530, 766, 84, 25);
+    addAndMakeVisible(stems);
     snap = proc.patternCopy(shownPattern());
     poll();
     startTimerHz(30);

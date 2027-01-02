@@ -12,10 +12,14 @@
 #include "SwtdDrag.h"
 #include "SwtdLink.h"
 #include "../common/SwtdUndo.h"
+#include "../common/SwtdStems.h"
 
-class Hd0815Processor : public juce::AudioProcessor
+class Hd0815Processor : public juce::AudioProcessor, public swtd::stems::Host
 {
 public:
+    /* STEMS: every track as its own WAV, and the mix (common/SwtdStems.h) */
+    swtd::stems::Job stemJob() override;
+    void stemSetup(juce::AudioProcessor &copy, bool split) override;
     Hd0815Processor();
     ~Hd0815Processor() override = default;
 
